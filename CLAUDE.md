@@ -4,4 +4,5 @@
 - Run `./scripts/run_tests.sh` before committing. Set `GODOT` to the Godot 4.4.1 binary if it is not on `PATH`.
 - Art and sound are generated. Change the script in `scripts/` and re-run it, rather than editing the PNG or WAV by hand.
 - Commit Godot's `.import` and `.uid` files with the change that creates them.
+- This repo uses SHA-256 object IDs. CI does not use `actions/checkout` (it cannot fetch such a repo); it uses a manual fetch in `.github/workflows/tests.yml`. Keep it that way.
 - Work on branch `claude/intelligent-rubin-6m8vlc`.
