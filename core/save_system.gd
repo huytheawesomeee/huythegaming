@@ -1,0 +1,139 @@
+extends RefCounted
+## Versioned JSON save file with migrations and atomic writes.
+##
+## Version history:
+##   0 (implicit): currency stored as a plain float, no total_earned
+##   1: currency and total_earned stored as {"m": mantissa, "e": exponent}
+##   2: adds run_earned, dark_matter, prestige_count, purchased_upgrades,
+##      achieved_milestones
+
+const BigNumber = preload("res://core/big_number.gd")
+const GameState = preload("res://core/game_state.gd")
+
+const SAVE_VERSION := 2
+const DEFAULT_PATH := "user://save.json"
+
+const _REQUIRED_KEYS := [
+	"currency", "total_earned", "run_earned", "dark_matter", "prestige_count",
+	"owned", "purchased_upgrades", "achieved_milestones", "saved_at",
+]
+
+
+## Converts the state to a save dictionary. saved_at is Unix time in seconds.
+static func to_dict(state, saved_at: float) -> Dictionary:
+	return {
+		"version": SAVE_VERSION,
+		"saved_at": saved_at,
+		"currency": state.currency.to_dict(),
+		"total_earned": state.total_earned.to_dict(),
+		"run_earned": state.run_earned.to_dict(),
+		"dark_matter": state.dark_matter,
+		"prestige_count": state.prestige_count,
+		"owned": state.owned.duplicate(),
+		"purchased_upgrades": state.purchased_upgrades.duplicate(),
+		"achieved_milestones": state.achieved_milestones.duplicate(),
+	}
+
+
+## Writes the state to path. The data goes to a temp file first, so a crash
+## mid-write cannot corrupt the existing save. Returns true on success.
+static func save_game(state, saved_at: float, path: String = DEFAULT_PATH) -> bool:
+	var temp_path := path + ".tmp"
+	var file := FileAccess.open(temp_path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_string(JSON.stringify(to_dict(state, saved_at)))
+	file.close()
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
+	return DirAccess.rename_absolute(temp_path, path) == OK
+
+
+## Loads a save into a GameState built from content (see Content.load_all).
+## Returns {"state": GameState, "saved_at": float}, or an empty Dictionary if
+## there is no save, it is unreadable, or its version is unsupported.
+static func load_game(path: String, content: Dictionary) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))
+	if typeof(parsed) != TYPE_DICTIONARY:
+		push_warning("Save file is not valid JSON: %s" % path)
+		return {}
+	var data := migrate(parsed)
+	if data.is_empty():
+		return {}
+
+	var state: RefCounted = GameState.new(content)
+	state.currency = _number_from(data["currency"])
+	state.total_earned = _number_from(data["total_earned"])
+	state.run_earned = _number_from(data["run_earned"])
+	state.dark_matter = float(data["dark_matter"])
+	state.prestige_count = int(data["prestige_count"])
+	for id in data["owned"]:
+		if state.owned.has(id):
+			state.owned[id] = int(data["owned"][id])
+	state.purchased_upgrades = _known_ids(data["purchased_upgrades"], state.upgrades)
+	state.achieved_milestones = _known_ids(data["achieved_milestones"], state.milestones)
+	return {"state": state, "saved_at": float(data["saved_at"])}
+
+
+## Brings a save dictionary up to SAVE_VERSION. Returns an empty Dictionary for
+## saves from a newer game version or with missing fields.
+static func migrate(data: Dictionary) -> Dictionary:
+	var version := int(data.get("version", 0))
+	if version < 0 or version > SAVE_VERSION:
+		return {}
+	while version < SAVE_VERSION:
+		if version == 0:
+			data = _migrate_0_to_1(data)
+		elif version == 1:
+			data = _migrate_1_to_2(data)
+		else:
+			return {}
+		if data.is_empty():
+			return {}
+		version += 1
+	for key in _REQUIRED_KEYS:
+		if not data.has(key):
+			return {}
+	return data
+
+
+static func _migrate_0_to_1(data: Dictionary) -> Dictionary:
+	if not data.has("currency"):
+		return {}
+	var currency_type := typeof(data["currency"])
+	if currency_type != TYPE_FLOAT and currency_type != TYPE_INT:
+		return {}
+	data["currency"] = BigNumber.new(float(data["currency"])).to_dict()
+	data["total_earned"] = data["currency"]
+	data["saved_at"] = float(data.get("saved_at", 0.0))
+	data["owned"] = data.get("owned", {})
+	data["version"] = 1
+	return data
+
+
+static func _migrate_1_to_2(data: Dictionary) -> Dictionary:
+	if not data.has("total_earned"):
+		return {}
+	data["run_earned"] = data["total_earned"]
+	data["dark_matter"] = 0.0
+	data["prestige_count"] = 0
+	data["purchased_upgrades"] = []
+	data["achieved_milestones"] = []
+	data["version"] = 2
+	return data
+
+
+static func _number_from(d: Dictionary) -> RefCounted:
+	return BigNumber.new(float(d["m"]), int(d["e"]))
+
+
+## Keeps only ids that still exist in the content, so removed content does not break old saves.
+static func _known_ids(ids: Array, defs: Array) -> Array:
+	var known: Array = []
+	for id in ids:
+		for def in defs:
+			if def["id"] == id and not known.has(id):
+				known.append(id)
+	return known

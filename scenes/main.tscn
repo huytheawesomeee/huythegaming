@@ -1,0 +1,98 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scenes/cosmos_panel.gd" id="2_cosmos"]
+
+[node name="Main" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_main")
+
+[node name="Margin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_top = 20
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_bottom = 20
+
+[node name="Root" type="VBoxContainer" parent="Margin"]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="Header" type="Label" parent="Margin/Root"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 40
+text = "Stardust: 0"
+
+[node name="Stats" type="Label" parent="Margin/Root"]
+layout_mode = 2
+text = ""
+
+[node name="Columns" type="HBoxContainer" parent="Margin/Root"]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 20
+
+[node name="Left" type="VBoxContainer" parent="Margin/Root/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="Cosmos" type="Control" parent="Margin/Root/Columns/Left"]
+custom_minimum_size = Vector2(0, 240)
+layout_mode = 2
+script = ExtResource("2_cosmos")
+
+[node name="GeneratorsScroll" type="ScrollContainer" parent="Margin/Root/Columns/Left"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="Generators" type="VBoxContainer" parent="Margin/Root/Columns/Left/GeneratorsScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="Side" type="VBoxContainer" parent="Margin/Root/Columns"]
+custom_minimum_size = Vector2(380, 0)
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="UpgradesTitle" type="Label" parent="Margin/Root/Columns/Side"]
+layout_mode = 2
+text = "Upgrades"
+
+[node name="UpgradesScroll" type="ScrollContainer" parent="Margin/Root/Columns/Side"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Upgrades" type="VBoxContainer" parent="Margin/Root/Columns/Side/UpgradesScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8
+
+[node name="MilestonesLabel" type="Label" parent="Margin/Root/Columns/Side"]
+layout_mode = 2
+autowrap_mode = 3
+
+[node name="PrestigeButton" type="Button" parent="Margin/Root/Columns/Side"]
+layout_mode = 2
+text = "Collapse into Black Hole"
+
+[node name="ResetButton" type="Button" parent="Margin/Root/Columns/Side"]
+layout_mode = 2
+text = "Reset progress"
+
+[node name="StatusLabel" type="Label" parent="Margin/Root"]
+layout_mode = 2
+text = ""

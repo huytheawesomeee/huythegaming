@@ -1,0 +1,374 @@
+extends Control
+## Connects the game state to the UI: ticks the simulation, autosaves, handles
+## buying and prestige, and adds feedback (count-up, pulses, floating text,
+## squash, shake and sound).
+
+const GameState = preload("res://core/game_state.gd")
+const SaveSystem = preload("res://core/save_system.gd")
+const Content = preload("res://core/content.gd")
+const BigNumber = preload("res://core/big_number.gd")
+const FloatingText = preload("res://scenes/floating_text.gd")
+
+const SAVE_PATH := "user://save.json"
+const AUTOSAVE_INTERVAL := 30.0
+const COUNT_UP_SPEED := 6.0
+const SFX_FILES := {
+	"buy": "res://audio/buy.wav",
+	"upgrade": "res://audio/upgrade.wav",
+	"milestone": "res://audio/milestone.wav",
+	"collapse": "res://audio/collapse.wav",
+}
+const GENERATOR_ICON := "res://art/sprites/miner.png"
+
+const COLOR_COST := Color(0.45, 0.3, 0.6)
+const COLOR_GAIN := Color(0.2, 0.5, 0.35)
+const COLOR_MILESTONE := Color(0.85, 0.5, 0.15)
+
+var state: RefCounted
+var _content: Dictionary = {}
+var _autosave_timer := 0.0
+var _cosmos_timer := 0.0
+## Generator id -> {"label": Label, "button": Button, "icon": TextureRect}
+var _generator_rows: Dictionary = {}
+## Per-generator timer, so each owned generator pulses once a second.
+var _row_timers: Dictionary = {}
+## Upgrade id -> Button
+var _upgrade_buttons: Dictionary = {}
+var _prestige_dialog: ConfirmationDialog
+## log10 of the displayed stardust. Moves towards the real value so numbers count up.
+var _shown_log := 0.0
+## Running tweens keyed by the node they animate, so a new one replaces the old.
+var _tweens: Dictionary = {}
+var _sfx: Dictionary = {}
+
+@onready var _margin: MarginContainer = $Margin
+@onready var _currency_label: Label = $Margin/Root/Header
+@onready var _stats_label: Label = $Margin/Root/Stats
+@onready var _cosmos: Control = $Margin/Root/Columns/Left/Cosmos
+@onready var _generator_list: VBoxContainer = $Margin/Root/Columns/Left/GeneratorsScroll/Generators
+@onready var _upgrade_list: VBoxContainer = $Margin/Root/Columns/Side/UpgradesScroll/Upgrades
+@onready var _milestones_label: Label = $Margin/Root/Columns/Side/MilestonesLabel
+@onready var _prestige_button: Button = $Margin/Root/Columns/Side/PrestigeButton
+@onready var _reset_button: Button = $Margin/Root/Columns/Side/ResetButton
+@onready var _status_label: Label = $Margin/Root/StatusLabel
+
+
+func _ready() -> void:
+	_content = Content.load_all()
+	_setup_sfx()
+
+	var loaded := SaveSystem.load_game(SAVE_PATH, _content)
+	if loaded.is_empty():
+		state = GameState.new(_content)
+		_status_label.text = "Starting a new game."
+	else:
+		state = loaded["state"]
+		var elapsed := Time.get_unix_time_from_system() - float(loaded["saved_at"])
+		var gained: RefCounted = state.apply_offline_progress(elapsed)
+		state.take_new_milestones()
+		_status_label.text = "Welcome back. You earned %s while away." % gained.to_display_string() if not gained.is_zero() else "Welcome back."
+
+	_shown_log = _target_log()
+	_build_generator_rows()
+	_build_upgrade_buttons()
+
+	_prestige_dialog = ConfirmationDialog.new()
+	_prestige_dialog.title = "Collapse into a black hole?"
+	_prestige_dialog.confirmed.connect(_on_prestige_confirmed)
+	add_child(_prestige_dialog)
+
+	_prestige_button.pressed.connect(_on_prestige_pressed)
+	_reset_button.pressed.connect(_on_reset_pressed)
+	_refresh()
+
+
+func _process(delta: float) -> void:
+	state.advance(delta)
+	_autosave_timer += delta
+	if _autosave_timer >= AUTOSAVE_INTERVAL:
+		_autosave_timer = 0.0
+		_save()
+	_update_count_up(delta)
+	_update_production_pulses(delta)
+	_announce_milestones()
+	_refresh()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and state != null:
+		_save()
+
+
+# --- Setup ------------------------------------------------------------------
+
+func _setup_sfx() -> void:
+	for key in SFX_FILES:
+		var player := AudioStreamPlayer.new()
+		player.stream = load(SFX_FILES[key])
+		add_child(player)
+		_sfx[key] = player
+
+
+func _play(key: String) -> void:
+	if _sfx.has(key) and _sfx[key].stream != null:
+		_sfx[key].play()
+
+
+func _build_generator_rows() -> void:
+	for def in _content["generators"]:
+		var id: String = def["id"]
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+
+		var icon := TextureRect.new()
+		icon.texture = load(GENERATOR_ICON)
+		icon.custom_minimum_size = Vector2(48, 48)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.pivot_offset = Vector2(24, 24)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(icon)
+
+		var label := Label.new()
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(label)
+
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(260, 44)
+		button.pressed.connect(_on_buy_generator_pressed.bind(id))
+		row.add_child(button)
+
+		_generator_list.add_child(row)
+		_generator_rows[id] = {"label": label, "button": button, "icon": icon}
+		_row_timers[id] = 0.0
+
+
+func _build_upgrade_buttons() -> void:
+	for def in _content["upgrades"]:
+		var id: String = def["id"]
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(0, 44)
+		button.tooltip_text = def.get("description", "")
+		button.pressed.connect(_on_buy_upgrade_pressed.bind(id))
+		_upgrade_list.add_child(button)
+		_upgrade_buttons[id] = button
+
+
+# --- Actions ----------------------------------------------------------------
+
+func _on_buy_generator_pressed(id: String) -> void:
+	var cost_text: String = state.cost_of(id).to_display_string()
+	var button: Button = _generator_rows[id]["button"]
+	if state.buy(id):
+		_status_label.text = "Bought %s." % _generator_name(id)
+		_play("buy")
+		_squash(button)
+		_float_at(_generator_rows[id]["label"], "-%s" % cost_text, COLOR_COST)
+	_refresh()
+
+
+func _on_buy_upgrade_pressed(id: String) -> void:
+	var button: Button = _upgrade_buttons[id]
+	if state.buy_upgrade(id):
+		_status_label.text = "Upgraded: %s." % state.upgrade_def(id)["name"]
+		_play("upgrade")
+		_squash(button)
+		_float_at(button, "Upgraded!", COLOR_GAIN)
+	_refresh()
+
+
+func _on_prestige_pressed() -> void:
+	var gain: float = state.prestige_gain()
+	_prestige_dialog.dialog_text = (
+		"You will gain %d Dark Matter (+%d%% production).\n"
+		+ "Generators and upgrades reset. Milestones are kept."
+	) % [int(gain), int(round(state.dark_matter_bonus * gain * 100.0))]
+	_prestige_dialog.popup_centered()
+
+
+func _on_prestige_confirmed() -> void:
+	var gain: float = state.prestige()
+	if gain > 0.0:
+		_status_label.text = "Collapsed. +%d Dark Matter." % int(gain)
+		_play("collapse")
+		_shake(10.0)
+		_cosmos.pulse(1.0)
+		_float_at(_cosmos, "+%d Dark Matter" % int(gain), COLOR_MILESTONE)
+		_save()
+	_refresh()
+
+
+func _on_reset_pressed() -> void:
+	if FileAccess.file_exists(SAVE_PATH):
+		DirAccess.remove_absolute(SAVE_PATH)
+	state = GameState.new(_content)
+	_status_label.text = "Progress reset."
+	_refresh()
+
+
+func _announce_milestones() -> void:
+	for id in state.take_new_milestones():
+		var milestone_name := _milestone_name(id)
+		_status_label.text = "Milestone reached: %s (production doubled)." % milestone_name
+		_play("milestone")
+		_shake(6.0)
+		_float_at(_cosmos, "Milestone: %s" % milestone_name, COLOR_MILESTONE)
+
+
+func _save() -> void:
+	if not SaveSystem.save_game(state, Time.get_unix_time_from_system(), SAVE_PATH):
+		push_error("Failed to write save to %s" % SAVE_PATH)
+
+
+# --- Feedback ---------------------------------------------------------------
+
+func _target_log() -> float:
+	var value: float = state.currency.log10_value()
+	return maxf(value, 0.0) if not is_inf(value) else 0.0
+
+
+func _update_count_up(delta: float) -> void:
+	var target := _target_log()
+	_shown_log = lerpf(_shown_log, target, minf(1.0, delta * COUNT_UP_SPEED))
+
+
+func _shown_currency_text() -> String:
+	if state.currency.is_zero():
+		return "0"
+	if absf(_shown_log - _target_log()) < 0.0005:
+		return state.currency.to_display_string()
+	var whole := floorf(_shown_log)
+	return BigNumber.new(pow(10.0, _shown_log - whole), int(whole)).to_display_string()
+
+
+func _update_production_pulses(delta: float) -> void:
+	for def in _content["generators"]:
+		var id: String = def["id"]
+		if state.owned_count(id) == 0:
+			continue
+		_row_timers[id] += delta
+		if _row_timers[id] >= 1.0:
+			_row_timers[id] -= 1.0
+			_pulse_icon(_generator_rows[id]["icon"])
+
+	if state.production_per_second().is_zero():
+		return
+	_cosmos_timer += delta
+	if _cosmos_timer >= 1.0:
+		_cosmos_timer -= 1.0
+		_cosmos.pulse(0.5)
+
+
+func _pulse_icon(icon: TextureRect) -> void:
+	var tween := _replace_tween(icon)
+	tween.tween_property(icon, "scale", Vector2(1.18, 1.18), 0.1).set_trans(Tween.TRANS_SINE)
+	tween.tween_property(icon, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _squash(button: Button) -> void:
+	button.pivot_offset = button.size / 2.0
+	var tween := _replace_tween(button)
+	tween.tween_property(button, "scale", Vector2(0.93, 0.93), 0.05)
+	tween.tween_property(button, "scale", Vector2.ONE, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _shake(strength: float) -> void:
+	var tween := _replace_tween(_margin)
+	for i in 6:
+		var offset := Vector2(randf_range(-strength, strength), randf_range(-strength, strength))
+		tween.tween_property(_margin, "position", offset, 0.03)
+	tween.tween_property(_margin, "position", Vector2.ZERO, 0.04)
+
+
+## Shows a floating message above the centre of a control.
+func _float_at(control: Control, message: String, color: Color) -> void:
+	var local: Vector2 = control.get_global_rect().get_center() - get_global_rect().position
+	var label: Label = FloatingText.new()
+	add_child(label)
+	label.show_message(message, local - Vector2(0, control.size.y / 2.0), color)
+
+
+func _replace_tween(owner_node: Object) -> Tween:
+	if _tweens.has(owner_node) and _tweens[owner_node].is_valid():
+		_tweens[owner_node].kill()
+	var tween := create_tween()
+	_tweens[owner_node] = tween
+	return tween
+
+
+# --- Refreshing the display -------------------------------------------------
+
+func _refresh() -> void:
+	_currency_label.text = "Stardust: %s" % _shown_currency_text()
+	_stats_label.text = "%s/s   |   Run: %s   |   Dark Matter: %d (+%d%% production)   |   Collapses: %d" % [
+		state.production_per_second().to_display_string(),
+		state.run_earned.to_display_string(),
+		int(state.dark_matter),
+		int(round((state.global_multiplier() - 1.0) * 100.0)),
+		state.prestige_count,
+	]
+
+	for def in _content["generators"]:
+		var id: String = def["id"]
+		var row: Dictionary = _generator_rows[id]
+		var count: int = state.owned_count(id)
+		var multiplier: float = state.generator_multiplier(id)
+		var per_second: RefCounted = BigNumber.new(float(def["base_production"]) * multiplier)
+		(row["label"] as Label).text = "%s  x%d  (%s/s each, x%.1f)" % [
+			def["name"],
+			count,
+			per_second.to_display_string(),
+			multiplier,
+		]
+		var button: Button = row["button"]
+		button.text = "Buy for %s" % state.cost_of(id).to_display_string()
+		button.disabled = not state.can_buy(id)
+
+	for def in _content["upgrades"]:
+		_refresh_upgrade_button(def)
+
+	_milestones_label.text = _milestone_text()
+	var gain: float = state.prestige_gain()
+	_prestige_button.text = "Collapse into Black Hole (+%d Dark Matter)" % int(gain)
+	_prestige_button.disabled = not state.can_prestige()
+
+
+func _refresh_upgrade_button(def: Dictionary) -> void:
+	var id: String = def["id"]
+	var button: Button = _upgrade_buttons[id]
+	if state.is_upgrade_purchased(id):
+		button.text = "%s - purchased" % def["name"]
+		button.disabled = true
+	elif not state.is_upgrade_unlocked(id):
+		button.text = "%s - requires %s x%d" % [def["name"], _generator_name(def["requires_generator"]), int(def["requires_owned"])]
+		button.disabled = true
+	else:
+		button.text = "%s - %s" % [def["name"], state.upgrade_cost(id).to_display_string()]
+		button.disabled = not state.can_buy_upgrade(id)
+
+
+func _milestone_text() -> String:
+	var lines: Array[String] = ["Milestones (permanent):"]
+	for def in _content["milestones"]:
+		var id: String = def["id"]
+		if state.is_milestone_achieved(id):
+			lines.append("[done] %s - %s x%d" % [def["name"], _generator_name(def["generator"]), int(def["multiplier"])])
+		else:
+			lines.append("%s - %s %d/%d owned" % [
+				def["name"],
+				_generator_name(def["generator"]),
+				state.owned_count(def["generator"]),
+				int(def["owned"]),
+			])
+	return "\n".join(lines)
+
+
+func _generator_name(id: String) -> String:
+	return state.generator_def(id).get("name", id)
+
+
+func _milestone_name(id: String) -> String:
+	for def in _content["milestones"]:
+		if def["id"] == id:
+			return def["name"]
+	return id
