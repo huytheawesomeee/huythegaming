@@ -81,3 +81,9 @@ func test_dict_round_trip() -> void:
 	var data: Dictionary = original.to_dict()
 	var copy = BigNumber.new(float(data["m"]), int(data["e"]))
 	assert_eq(copy.cmp(original), 0, "round trip keeps the value")
+
+
+func test_log10_value() -> void:
+	assert_near(BigNumber.new(1000.0).log10_value(), 3.0, 0.000001, "1e3")
+	assert_near(BigNumber.new(2.5e40).log10_value(), 40.39794, 0.00001, "beyond float range")
+	assert_true(BigNumber.new(0.0).log10_value() == -INF, "zero is -INF")

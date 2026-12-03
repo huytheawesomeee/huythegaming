@@ -97,6 +97,13 @@ func cmp(other) -> int:
 	return -1 if mantissa < other.mantissa else 1
 
 
+## log10 of the value, usable far beyond float range. Zero returns -INF.
+func log10_value() -> float:
+	if is_zero():
+		return -INF
+	return log(mantissa) / log(10.0) + exponent
+
+
 ## Plain float value. Overflows to infinity above about 1e308.
 func to_float() -> float:
 	return mantissa * pow(10.0, exponent)

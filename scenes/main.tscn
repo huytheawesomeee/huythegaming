@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scenes/main.gd" id="1_main"]
+[ext_resource type="Script" path="res://scenes/cosmos_panel.gd" id="2_cosmos"]
 
 [node name="Main" type="Control"]
 layout_mode = 3
@@ -41,12 +42,23 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 20
 
-[node name="GeneratorsScroll" type="ScrollContainer" parent="Margin/Root/Columns"]
+[node name="Left" type="VBoxContainer" parent="Margin/Root/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="Cosmos" type="Control" parent="Margin/Root/Columns/Left"]
+custom_minimum_size = Vector2(0, 240)
+layout_mode = 2
+script = ExtResource("2_cosmos")
+
+[node name="GeneratorsScroll" type="ScrollContainer" parent="Margin/Root/Columns/Left"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
 
-[node name="Generators" type="VBoxContainer" parent="Margin/Root/Columns/GeneratorsScroll"]
+[node name="Generators" type="VBoxContainer" parent="Margin/Root/Columns/Left/GeneratorsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8

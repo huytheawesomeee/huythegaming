@@ -39,6 +39,24 @@ The current build is the core progression loop, without final art:
 - On the next launch, production for the time you were away is added, capped at 8 hours.
 - "Reset progress" deletes the save and starts over.
 
+### Art, sound and feedback
+
+The art is the **watercolor storybook** style. Sprites are generated, so they can be re-made from the script:
+
+```bash
+python3 scripts/make_sprites.py   # art/sprites/*.png (needs Pillow and numpy)
+python3 scripts/make_sounds.py    # audio/*.wav placeholder sound effects
+```
+
+The game gives feedback through `scenes/main.gd` and `scenes/cosmos_panel.gd`:
+
+- the stardust total counts up smoothly towards its real value
+- each owned generator's icon pulses once a second, and the planet sparkles with each production pulse
+- buying and upgrading squash the button and show floating text
+- milestones and collapsing shake the screen and play a sound
+
+Placeholder sounds are plain synthesized tones. Replace the WAV files in `audio/` with final sound (same file names) and the game picks them up.
+
 Balance lives in `data/*.json`, and the save format and migrations are in `core/save_system.gd`. To see how the numbers play out, run the simulator and read `docs/balance.md`:
 
 ```bash
