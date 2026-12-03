@@ -1,0 +1,7 @@
+[
+	{"id": "stellar_seed", "name": "Stellar Seed", "description": "Start each run with +1,000 stardust.", "cost": 1, "effect": "starting_stardust", "value": 1000},
+	{"id": "long_sleep", "name": "Long Sleep", "description": "Offline progress lasts 8 hours longer.", "cost": 2, "effect": "offline_hours", "value": 8},
+	{"id": "gravity_discount", "name": "Gravity Discount", "description": "Generators cost 10% less.", "cost": 3, "effect": "generator_cost", "value": 0.9},
+	{"id": "cheap_insight", "name": "Cheap Insight", "description": "Upgrades cost 25% less.", "cost": 4, "effect": "upgrade_cost", "value": 0.75},
+	{"id": "dense_matter", "name": "Dense Matter", "description": "Each Dark Matter gives +10% more production.", "cost": 6, "effect": "dark_matter_bonus", "value": 0.1}
+]

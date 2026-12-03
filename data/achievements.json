@@ -14,5 +14,5 @@
 	{"id": "milestones_all", "name": "Cartographer", "description": "Reach every milestone.", "type": "milestones", "amount": 10},
 	{"id": "collapse_1", "name": "Event Horizon", "description": "Collapse into a black hole.", "type": "collapses", "amount": 1},
 	{"id": "collapse_5", "name": "Serial Singularity", "description": "Collapse 5 times.", "type": "collapses", "amount": 5},
-	{"id": "dark_matter_10", "name": "Heavy", "description": "Hold 10 Dark Matter.", "type": "dark_matter", "amount": 10}
+	{"id": "dark_matter_10", "name": "Heavy", "description": "Gather 10 Dark Matter in total.", "type": "dark_matter", "amount": 10}
 ]

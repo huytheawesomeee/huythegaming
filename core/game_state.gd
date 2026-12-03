@@ -1,6 +1,6 @@
 extends RefCounted
-## Pure game state: currency, generators, upgrades, milestones, prestige and
-## achievements.
+## Pure game state: currency, generators, upgrades, milestones, prestige,
+## Dark Matter perks and achievements.
 ##
 ## Has no scene or UI references, so everything here can be unit-tested.
 ## Advance time with advance(seconds). Production runs in fixed TICK_SECONDS
@@ -8,12 +8,16 @@ extends RefCounted
 ##
 ## Multipliers stack like this:
 ##   production = sum(base_production * owned * upgrade_mult * milestone_mult)
-##                * (1 + dark_matter_bonus * dark_matter)
+##                * (1 + (dark_matter_bonus + perk bonus) * dark_matter)
+##
+## dark_matter is the lifetime total, so spending it on perks never lowers
+## production. What can still be spent is dark_matter - dark_matter_spent.
 
 const BigNumber = preload("res://core/big_number.gd")
 
 const TICK_SECONDS := 0.1
 ## Offline progress is capped so a long absence does not trivialise the game.
+## The Long Sleep perk raises it; see offline_cap_seconds().
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0
 ## Upgrade target that applies to every generator.
 const ALL_GENERATORS := "all"
@@ -25,6 +29,8 @@ var run_earned: RefCounted = BigNumber.new(0.0)
 var currency: RefCounted = BigNumber.new(0.0)
 var total_earned: RefCounted = BigNumber.new(0.0)
 var dark_matter: float = 0.0
+## Dark Matter spent on perks. Never more than dark_matter.
+var dark_matter_spent: float = 0.0
 var prestige_count: int = 0
 ## Generator id -> number owned.
 var owned: Dictionary = {}
@@ -32,6 +38,8 @@ var owned: Dictionary = {}
 var purchased_upgrades: Array = []
 ## Milestone ids reached. Permanent across prestige.
 var achieved_milestones: Array = []
+## Perk ids bought with Dark Matter. Permanent across prestige.
+var purchased_perks: Array = []
 ## Achievement ids unlocked. Permanent. Ids double as future Steam API names.
 var achieved_achievements: Array = []
 
@@ -39,6 +47,7 @@ var generators: Array = []
 var upgrades: Array = []
 var milestones: Array = []
 var achievements: Array = []
+var perks: Array = []
 ## Stardust needed for the first collapse. Each collapse multiplies it by
 ## prestige_threshold_growth, so later runs take about as long as earlier ones.
 var prestige_threshold := 1e8
@@ -58,6 +67,7 @@ func _init(content: Dictionary = {}) -> void:
 	upgrades = content.get("upgrades", [])
 	milestones = content.get("milestones", [])
 	achievements = content.get("achievements", [])
+	perks = content.get("perks", [])
 	var config: Dictionary = content.get("config", {})
 	prestige_threshold = float(config.get("prestige_threshold", prestige_threshold))
 	prestige_threshold_growth = float(config.get("prestige_threshold_growth", prestige_threshold_growth))
@@ -65,7 +75,7 @@ func _init(content: Dictionary = {}) -> void:
 	starting_stardust = float(config.get("starting_stardust", starting_stardust))
 	for def in generators:
 		owned[def["id"]] = 0
-	currency = BigNumber.new(starting_stardust)
+	currency = BigNumber.new(run_start_stardust())
 
 
 # --- Generators -------------------------------------------------------------
@@ -78,7 +88,7 @@ func owned_count(generator_id: String) -> int:
 	return int(owned.get(generator_id, 0))
 
 
-## Cost of the next purchase: base_cost * cost_growth^owned.
+## Cost of the next purchase: base_cost * cost_growth^owned, times any perk discount.
 func cost_of(generator_id: String) -> RefCounted:
 	var def := generator_def(generator_id)
 	if def.is_empty():
@@ -87,7 +97,8 @@ func cost_of(generator_id: String) -> RefCounted:
 	var log_scale := steps * log(float(def["cost_growth"])) / log(10.0)
 	var whole := int(floor(log_scale))
 	var scale: RefCounted = BigNumber.new(pow(10.0, log_scale - whole), whole)
-	return BigNumber.new(float(def["base_cost"])).mul(scale)
+	var base := float(def["base_cost"]) * _perk_product("generator_cost")
+	return BigNumber.new(base).mul(scale)
 
 
 ## Total cost of the next `count` purchases: cost_of * (g^count - 1) / (g - 1).
@@ -171,7 +182,7 @@ func upgrade_cost(upgrade_id: String) -> RefCounted:
 	var def := upgrade_def(upgrade_id)
 	if def.is_empty():
 		return BigNumber.new(0.0)
-	return BigNumber.new(float(def["cost"]))
+	return BigNumber.new(float(def["cost"]) * _perk_product("upgrade_cost"))
 
 
 func is_upgrade_purchased(upgrade_id: String) -> bool:
@@ -294,7 +305,12 @@ func generator_multiplier(generator_id: String) -> float:
 
 
 func global_multiplier() -> float:
-	return 1.0 + dark_matter_bonus * dark_matter
+	return 1.0 + dark_matter_bonus_per_unit() * dark_matter
+
+
+## Production bonus per Dark Matter, including perks.
+func dark_matter_bonus_per_unit() -> float:
+	return dark_matter_bonus + _perk_sum("dark_matter_bonus")
 
 
 ## Total currency per second from all owned generators, with every multiplier.
@@ -323,9 +339,13 @@ func advance(seconds: float) -> void:
 	check_achievements()
 
 
+func offline_cap_seconds() -> float:
+	return MAX_OFFLINE_SECONDS + _perk_sum("offline_hours") * 3600.0
+
+
 ## Adds production for time spent away. Returns the amount gained.
 func apply_offline_progress(elapsed_seconds: float) -> RefCounted:
-	var capped := clampf(elapsed_seconds, 0.0, MAX_OFFLINE_SECONDS)
+	var capped := clampf(elapsed_seconds, 0.0, offline_cap_seconds())
 	if capped <= 0.0:
 		return BigNumber.new(0.0)
 	var gained: RefCounted = production_per_second().mul_float(capped)
@@ -358,7 +378,7 @@ func can_prestige() -> bool:
 	return prestige_gain() >= 1.0
 
 
-## Collapses into a black hole. Keeps dark matter, milestones and achievements. Resets
+## Collapses into a black hole. Keeps dark matter, perks, milestones and achievements. Resets
 ## currency, generators, upgrades and the run total. Returns the gain.
 func prestige() -> float:
 	if not can_prestige():
@@ -366,7 +386,7 @@ func prestige() -> float:
 	var gain := prestige_gain()
 	dark_matter += gain
 	prestige_count += 1
-	currency = BigNumber.new(starting_stardust)
+	currency = BigNumber.new(run_start_stardust())
 	run_earned = BigNumber.new(0.0)
 	for def in generators:
 		owned[def["id"]] = 0
@@ -376,12 +396,67 @@ func prestige() -> float:
 	return gain
 
 
+# --- Dark Matter perks ------------------------------------------------------
+
+func perk_def(perk_id: String) -> Dictionary:
+	return _find(perks, perk_id)
+
+
+func available_dark_matter() -> float:
+	return dark_matter - dark_matter_spent
+
+
+func is_perk_purchased(perk_id: String) -> bool:
+	return purchased_perks.has(perk_id)
+
+
+func can_buy_perk(perk_id: String) -> bool:
+	var def := perk_def(perk_id)
+	if def.is_empty() or is_perk_purchased(perk_id):
+		return false
+	return available_dark_matter() >= float(def["cost"])
+
+
+## Spends Dark Matter on a perk. The production bonus from Dark Matter is kept.
+func buy_perk(perk_id: String) -> bool:
+	if not can_buy_perk(perk_id):
+		return false
+	var def := perk_def(perk_id)
+	dark_matter_spent += float(def["cost"])
+	purchased_perks.append(perk_id)
+	# A head start bought mid-run applies at once, not only from the next run.
+	if def["effect"] == "starting_stardust":
+		currency = currency.add(BigNumber.new(float(def["value"])))
+	return true
+
+
+## Stardust a new run starts with, including perks.
+func run_start_stardust() -> float:
+	return starting_stardust + _perk_sum("starting_stardust")
+
+
 # --- Internal ---------------------------------------------------------------
 
 func _earn(amount: RefCounted) -> void:
 	currency = currency.add(amount)
 	total_earned = total_earned.add(amount)
 	run_earned = run_earned.add(amount)
+
+
+func _perk_sum(effect: String) -> float:
+	var total := 0.0
+	for def in perks:
+		if def["effect"] == effect and is_perk_purchased(def["id"]):
+			total += float(def["value"])
+	return total
+
+
+func _perk_product(effect: String) -> float:
+	var product := 1.0
+	for def in perks:
+		if def["effect"] == effect and is_perk_purchased(def["id"]):
+			product *= float(def["value"])
+	return product
 
 
 func _find(defs: Array, id: String) -> Dictionary:

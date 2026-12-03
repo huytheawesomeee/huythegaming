@@ -6,16 +6,16 @@ stardust-per-second gain, and collapses as soon as it can. Real players will var
 
 Prestige threshold: 100.00M stardust for the first collapse, x2 after each collapse. Dark matter bonus: +25% per dark matter.
 
-| Run | Length | Dark Matter gained | Total DM after | Generators bought | Upgrades | Milestones | Production/s at end |
-|---|---|---|---|---|---|---|---|
-| 1 | 20.9 min | 1 | 1 | 152 | 6 | 3 | 271.74K |
-| 2 | 16.7 min | 1 | 2 | 155 | 7 | 3 | 761.55K |
-| 3 | 16.7 min | 1 | 3 | 171 | 7 | 3 | 1.48M |
-| 4 | 17.3 min | 1 | 4 | 197 | 7 | 4 | 2.80M |
-| 5 | 17.2 min | 1 | 5 | 198 | 8 | 4 | 5.09M |
-| 6 | 18.6 min | 1 | 6 | 211 | 8 | 4 | 10.57M |
-| 7 | 20.5 min | 1 | 7 | 234 | 8 | 5 | 18.55M |
-| 8 | 20.8 min | 1 | 8 | 246 | 8 | 5 | 25.49M |
+| Run | Length | Dark Matter gained | Total DM after | Perks owned during run | Generators bought | Upgrades | Milestones | Production/s at end |
+|---|---|---|---|---|---|---|---|---|
+| 1 | 20.9 min | 1 | 1 | 0 | 152 | 6 | 3 | 271.74K |
+| 2 | 16.1 min | 1 | 2 | 1 | 155 | 7 | 3 | 761.55K |
+| 3 | 16.2 min | 1 | 3 | 1 | 171 | 7 | 3 | 1.48M |
+| 4 | 16.8 min | 1 | 4 | 2 | 197 | 7 | 4 | 2.80M |
+| 5 | 16.8 min | 1 | 5 | 2 | 198 | 8 | 4 | 5.09M |
+| 6 | 18.3 min | 1 | 6 | 2 | 211 | 8 | 4 | 10.57M |
+| 7 | 19.0 min | 1 | 7 | 3 | 234 | 8 | 5 | 18.55M |
+| 8 | 19.5 min | 1 | 8 | 3 | 246 | 8 | 5 | 25.49M |
 
 ## First run purchase timeline
 

@@ -101,3 +101,18 @@ func test_achievements_are_valid_and_reachable() -> void:
 			assert_true(int(def["amount"]) <= _content["upgrades"].size(), "%s is reachable" % id)
 		if def["type"] == "milestones":
 			assert_true(int(def["amount"]) <= _content["milestones"].size(), "%s is reachable" % id)
+
+
+func test_perks_are_valid() -> void:
+	var ids := _ids(_content["perks"])
+	var effects := ["starting_stardust", "offline_hours", "generator_cost", "upgrade_cost", "dark_matter_bonus"]
+	for def in _content["perks"]:
+		var id: String = def["id"]
+		assert_eq(ids.count(id), 1, "unique perk id %s" % id)
+		assert_true(effects.has(def["effect"]), "%s has a known effect" % id)
+		assert_true(float(def["cost"]) >= 1.0, "%s costs at least 1 Dark Matter" % id)
+		var value := float(def["value"])
+		if def["effect"] in ["generator_cost", "upgrade_cost"]:
+			assert_true(value > 0.0 and value < 1.0, "%s is a discount" % id)
+		else:
+			assert_true(value > 0.0, "%s value > 0" % id)

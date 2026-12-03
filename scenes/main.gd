@@ -36,6 +36,9 @@ var _generator_rows: Dictionary = {}
 var _row_timers: Dictionary = {}
 ## Upgrade id -> Button
 var _upgrade_buttons: Dictionary = {}
+## Perk id -> Button
+var _perk_buttons: Dictionary = {}
+var _perk_balance_label: Label
 var _prestige_dialog: ConfirmationDialog
 var _reset_dialog: ConfirmationDialog
 ## log10 of the displayed stardust. Moves towards the real value so numbers count up.
@@ -53,6 +56,8 @@ var _buy_mode := 1
 @onready var _upgrade_list: VBoxContainer = $Margin/Root/Columns/Side/Tabs/Upgrades/List
 @onready var _milestones_label: Label = $Margin/Root/Columns/Side/Tabs/Milestones/Text
 @onready var _achievements_label: Label = $Margin/Root/Columns/Side/Tabs/Achievements/Text
+@onready var _tabs: TabContainer = $Margin/Root/Columns/Side/Tabs
+@onready var _perk_list: VBoxContainer = $Margin/Root/Columns/Side/Tabs/DarkMatter/List
 @onready var _prestige_button: Button = $Margin/Root/Columns/Side/PrestigeButton
 @onready var _reset_button: Button = $Margin/Root/Columns/Side/ResetButton
 @onready var _status_label: Label = $Margin/Root/StatusLabel
@@ -79,6 +84,7 @@ func _ready() -> void:
 	_build_buy_mode_toggle()
 	_build_generator_rows()
 	_build_upgrade_buttons()
+	_build_perk_buttons()
 
 	_prestige_dialog = ConfirmationDialog.new()
 	_prestige_dialog.title = "Collapse into a black hole?"
@@ -87,7 +93,7 @@ func _ready() -> void:
 
 	_reset_dialog = ConfirmationDialog.new()
 	_reset_dialog.title = "Reset all progress?"
-	_reset_dialog.dialog_text = "This deletes your save, including Dark Matter and milestones.\nIt cannot be undone."
+	_reset_dialog.dialog_text = "This deletes your save, including Dark Matter, perks, milestones and achievements.\nIt cannot be undone."
 	_reset_dialog.confirmed.connect(_on_reset_confirmed)
 	add_child(_reset_dialog)
 
@@ -198,6 +204,22 @@ func _build_upgrade_buttons() -> void:
 		_upgrade_buttons[id] = button
 
 
+func _build_perk_buttons() -> void:
+	_tabs.set_tab_title(_perk_list.get_parent().get_index(), "Dark Matter")
+	_perk_balance_label = Label.new()
+	_perk_balance_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_perk_balance_label.custom_minimum_size = Vector2(360, 0)
+	_perk_list.add_child(_perk_balance_label)
+	for def in _content["perks"]:
+		var id: String = def["id"]
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(0, 52)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.pressed.connect(_on_buy_perk_pressed.bind(id))
+		_perk_list.add_child(button)
+		_perk_buttons[id] = button
+
+
 # --- Actions ----------------------------------------------------------------
 
 func _on_buy_generator_pressed(id: String) -> void:
@@ -222,12 +244,22 @@ func _on_buy_upgrade_pressed(id: String) -> void:
 	_refresh()
 
 
+func _on_buy_perk_pressed(id: String) -> void:
+	var button: Button = _perk_buttons[id]
+	if state.buy_perk(id):
+		_status_label.text = "Perk bought: %s." % state.perk_def(id)["name"]
+		_play("upgrade")
+		_squash(button)
+		_float_at(button, "Perk!", COLOR_MILESTONE)
+	_refresh()
+
+
 func _on_prestige_pressed() -> void:
 	var gain: float = state.prestige_gain()
 	_prestige_dialog.dialog_text = (
 		"You will gain %d Dark Matter (+%d%% production).\n"
-		+ "Generators and upgrades reset. Milestones are kept."
-	) % [int(gain), int(round(state.dark_matter_bonus * gain * 100.0))]
+		+ "Generators and upgrades reset. Milestones, perks and achievements are kept."
+	) % [int(gain), int(round(state.dark_matter_bonus_per_unit() * gain * 100.0))]
 	_prestige_dialog.popup_centered()
 
 
@@ -354,10 +386,11 @@ func _replace_tween(owner_node: Object) -> Tween:
 func _refresh() -> void:
 	_currency_label.text = "Stardust: %s" % _shown_currency_text()
 	var production: RefCounted = state.production_per_second()
-	_stats_label.text = "%s/s   |   Run: %s   |   Dark Matter: %d (+%d%% production)   |   Collapses: %d" % [
+	_stats_label.text = "%s/s   |   Run: %s   |   Dark Matter: %d (%d to spend, +%d%% production)   |   Collapses: %d" % [
 		production.to_display_string(),
 		state.run_earned.to_display_string(),
 		int(state.dark_matter),
+		int(state.available_dark_matter()),
 		int(round((state.global_multiplier() - 1.0) * 100.0)),
 		state.prestige_count,
 	]
@@ -384,6 +417,7 @@ func _refresh() -> void:
 
 	_milestones_label.text = _milestone_text()
 	_achievements_label.text = _achievement_text()
+	_refresh_perks()
 	var gain: float = state.prestige_gain()
 	_prestige_button.text = "Collapse into Black Hole (+%d Dark Matter)\nNext Dark Matter at %s run stardust" % [
 		int(gain),
@@ -404,6 +438,22 @@ func _refresh_upgrade_button(def: Dictionary) -> void:
 	else:
 		button.text = "%s - %s" % [def["name"], state.upgrade_cost(id).to_display_string()]
 		button.disabled = not state.can_buy_upgrade(id)
+
+
+func _refresh_perks() -> void:
+	_perk_balance_label.text = (
+		"%d Dark Matter to spend. Spending it does not lower its production bonus.\n"
+		+ "Perks are permanent."
+	) % int(state.available_dark_matter())
+	for def in _content["perks"]:
+		var id: String = def["id"]
+		var button: Button = _perk_buttons[id]
+		if state.is_perk_purchased(id):
+			button.text = "%s - owned\n%s" % [def["name"], def["description"]]
+			button.disabled = true
+		else:
+			button.text = "%s - %d Dark Matter\n%s" % [def["name"], int(def["cost"]), def["description"]]
+			button.disabled = not state.can_buy_perk(id)
 
 
 func _milestone_text() -> String:

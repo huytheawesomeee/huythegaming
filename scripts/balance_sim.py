@@ -9,7 +9,8 @@ a model of a patient player, not a real one).
 Strategy: at each step, save up for whichever purchase has the lowest
 cost per extra stardust per second (generators, upgrades, and the value of
 milestones). Buy it as soon as it is affordable. Collapse as soon as
-prestige is available.
+prestige is available. After each collapse, buy the cheapest affordable
+Dark Matter perks (offline perks have no effect here).
 
 Usage:
     python3 scripts/balance_sim.py                 # report to stdout
@@ -32,7 +33,11 @@ def load(name):
 
 
 class Sim:
-    def __init__(self, generators, upgrades, milestones, threshold, dm_bonus, starting_stardust, growth):
+    def __init__(self, generators, upgrades, milestones, threshold, dm_bonus, starting_stardust, growth,
+                 perks=()):
+        self.perks = sorted(perks, key=lambda p: p["cost"])
+        self.bought_perks = set()
+        self.dm_spent = 0.0
         self.starting_stardust = starting_stardust
         self.growth = growth
         self.gens = generators
@@ -53,8 +58,27 @@ class Sim:
     def prestige_gain(self):
         return math.floor(math.sqrt(self.run_earned / self.current_threshold()))
 
+    def perk_sum(self, effect):
+        return sum(p["value"] for p in self.perks if p["effect"] == effect and p["id"] in self.bought_perks)
+
+    def perk_product(self, effect):
+        f = 1.0
+        for p in self.perks:
+            if p["effect"] == effect and p["id"] in self.bought_perks:
+                f *= p["value"]
+        return f
+
+    def buy_perks(self):
+        for p in self.perks:
+            if p["id"] not in self.bought_perks and self.dark_matter - self.dm_spent >= p["cost"]:
+                self.bought_perks.add(p["id"])
+                self.dm_spent += p["cost"]
+
+    def upgrade_cost(self, u):
+        return u["cost"] * self.perk_product("upgrade_cost")
+
     def reset_run(self):
-        self.currency = float(self.starting_stardust)
+        self.currency = float(self.starting_stardust) + self.perk_sum("starting_stardust")
         self.run_earned = 0.0
         self.t = 0.0
         self.owned = {g["id"]: 0 for g in self.gens}
@@ -62,7 +86,7 @@ class Sim:
         self.events = []
 
     def global_mult(self):
-        return 1.0 + self.dm_bonus * self.dark_matter
+        return 1.0 + (self.dm_bonus + self.perk_sum("dark_matter_bonus")) * self.dark_matter
 
     def gen_mult(self, gen_id):
         f = 1.0
@@ -83,7 +107,7 @@ class Sim:
         return total * self.global_mult()
 
     def cost_gen(self, g):
-        return g["base_cost"] * g["cost_growth"] ** self.owned[g["id"]]
+        return g["base_cost"] * self.perk_product("generator_cost") * g["cost_growth"] ** self.owned[g["id"]]
 
     def candidates(self):
         """Yields (ratio, kind, item, cost, gain_pps)."""
@@ -111,7 +135,8 @@ class Sim:
             gain = base * (u["multiplier"] - 1)
             if gain <= 0:
                 continue
-            yield (u["cost"] / gain, "upgrade", u["id"], u["cost"], gain)
+            cost = self.upgrade_cost(u)
+            yield (cost / gain, "upgrade", u["id"], cost, gain)
 
     def target_pps(self, gen_id):
         g = next(x for x in self.gens if x["id"] == gen_id)
@@ -162,11 +187,13 @@ class Sim:
             "upgrades_bought": len(self.purchased),
             "milestones": len(self.achieved),
             "dm_before": self.dark_matter,
+            "perks": len(self.bought_perks),
         }
         if run_index == 1:
             self.first_run_events = list(self.events)
         self.dark_matter += gain
         self.collapses += 1
+        self.buy_perks()
         self.run_log.append(summary)
         return summary
 
@@ -190,6 +217,7 @@ def main():
     parser.add_argument("--dt", type=float, default=0.5)
     parser.add_argument("--timeline", type=int, default=40,
                         help="number of purchases to list for the first run")
+    parser.add_argument("--no-perks", action="store_true", help="never buy Dark Matter perks")
     parser.add_argument("--growth", type=float, default=None,
                         help="threshold multiplier per collapse (default: from config.json)")
     args = parser.parse_args()
@@ -203,6 +231,7 @@ def main():
         float(config["dark_matter_bonus"]),
         float(config["starting_stardust"]),
         args.growth if args.growth is not None else float(config.get("prestige_threshold_growth", 1.0)),
+        [] if args.no_perks else load("perks.json"),
     )
 
     print("# Balance report")
@@ -215,12 +244,12 @@ def main():
           f"x{sim.growth:g} after each collapse. "
           f"Dark matter bonus: +{sim.dm_bonus * 100:.0f}% per dark matter.")
     print()
-    print("| Run | Length | Dark Matter gained | Total DM after | Generators bought | Upgrades | Milestones | Production/s at end |")
-    print("|---|---|---|---|---|---|---|---|")
+    print("| Run | Length | Dark Matter gained | Total DM after | Perks owned during run | Generators bought | Upgrades | Milestones | Production/s at end |")
+    print("|---|---|---|---|---|---|---|---|---|")
     for i in range(1, args.runs + 1):
         s = sim.run(args.dt, i)
         print(f"| {s['run']} | {fmt_time(s['minutes'] * 60)} | {s['dark_matter_gained']} | "
-              f"{sim.dark_matter:.0f} | {s['generators_bought']} | {s['upgrades_bought']} | "
+              f"{sim.dark_matter:.0f} | {s['perks']} | {s['generators_bought']} | {s['upgrades_bought']} | "
               f"{s['milestones']} | {fmt_num(s['pps_at_end'])} |")
 
     print()
