@@ -46,7 +46,7 @@ Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `P
 ## Game rules
 
 - Stardust comes from generators, in 0.1 s steps.
-- A generator's cost rises 15% for each one you own.
+- A generator's cost rises 15% for each one you own. The Buy toggle buys x1, x10 or the most you can afford (Max).
 - Upgrades double one generator's output. Cosmic Alignment gives every generator +50%. Some upgrades need a number of another generator first.
 - Owning 25 of a generator doubles it permanently.
 - **Collapse:** when a run has earned enough stardust (100M, doubling after each collapse), you gain Dark Matter = floor(√(run ÷ threshold)). Each Dark Matter adds +25% production. Generators and upgrades reset. Milestones are kept.

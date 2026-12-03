@@ -19,6 +19,8 @@ const SFX_FILES := {
 	"collapse": "res://audio/collapse.wav",
 }
 const GENERATOR_ICON := "res://art/sprites/miner.png"
+## Buy amounts for the toggle. 0 means "as many as you can afford".
+const BUY_MODES := [1, 10, 0]
 
 const COLOR_COST := Color(0.45, 0.3, 0.6)
 const COLOR_GAIN := Color(0.2, 0.5, 0.35)
@@ -41,6 +43,7 @@ var _shown_log := 0.0
 ## Running tweens keyed by the node they animate, so a new one replaces the old.
 var _tweens: Dictionary = {}
 var _sfx: Dictionary = {}
+var _buy_mode := 1
 
 @onready var _margin: MarginContainer = $Margin
 @onready var _currency_label: Label = $Margin/Root/Header
@@ -70,6 +73,7 @@ func _ready() -> void:
 		_status_label.text = "Welcome back. You earned %s while away." % gained.to_display_string() if not gained.is_zero() else "Welcome back."
 
 	_shown_log = _target_log()
+	_build_buy_mode_toggle()
 	_build_generator_rows()
 	_build_upgrade_buttons()
 
@@ -121,6 +125,35 @@ func _play(key: String) -> void:
 		_sfx[key].play()
 
 
+func _build_buy_mode_toggle() -> void:
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 6)
+	var caption := Label.new()
+	caption.text = "Buy:"
+	bar.add_child(caption)
+	var group := ButtonGroup.new()
+	for mode in BUY_MODES:
+		var toggle := Button.new()
+		toggle.text = "Max" if mode == 0 else "x%d" % mode
+		toggle.toggle_mode = true
+		toggle.button_group = group
+		toggle.custom_minimum_size = Vector2(64, 32)
+		toggle.button_pressed = mode == _buy_mode
+		toggle.pressed.connect(func() -> void: _buy_mode = mode)
+		bar.add_child(toggle)
+	# Place it between the cosmos panel and the generator list.
+	var left := _cosmos.get_parent()
+	left.add_child(bar)
+	left.move_child(bar, _cosmos.get_index() + 1)
+
+
+## How many the row button buys in the current mode (at least 1, for display).
+func _buy_amount(id: String) -> int:
+	if _buy_mode == 0:
+		return maxi(1, state.max_affordable(id))
+	return _buy_mode
+
+
 func _build_generator_rows() -> void:
 	for def in _content["generators"]:
 		var id: String = def["id"]
@@ -164,10 +197,11 @@ func _build_upgrade_buttons() -> void:
 # --- Actions ----------------------------------------------------------------
 
 func _on_buy_generator_pressed(id: String) -> void:
-	var cost_text: String = state.cost_of(id).to_display_string()
+	var amount := _buy_amount(id)
+	var cost_text: String = state.bulk_cost(id, amount).to_display_string()
 	var button: Button = _generator_rows[id]["button"]
-	if state.buy(id):
-		_status_label.text = "Bought %s." % _generator_name(id)
+	if state.buy_many(id, amount):
+		_status_label.text = "Bought %d %s." % [amount, _generator_name(id)]
 		_play("buy")
 		_squash(button)
 		_float_at(_generator_rows[id]["label"], "-%s" % cost_text, COLOR_COST)
@@ -329,8 +363,9 @@ func _refresh() -> void:
 			multiplier,
 		]
 		var button: Button = row["button"]
-		button.text = "Buy for %s" % state.cost_of(id).to_display_string()
-		button.disabled = not state.can_buy(id)
+		var amount := _buy_amount(id)
+		button.text = "Buy %d for %s" % [amount, state.bulk_cost(id, amount).to_display_string()]
+		button.disabled = not state.can_buy_many(id, amount)
 
 	for def in _content["upgrades"]:
 		_refresh_upgrade_button(def)

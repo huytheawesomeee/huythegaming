@@ -16,6 +16,8 @@ const TICK_SECONDS := 0.1
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0
 ## Upgrade target that applies to every generator.
 const ALL_GENERATORS := "all"
+## Upper bound for one bulk purchase, so "Max" stays bounded at absurd balances.
+const MAX_BULK := 100000
 
 ## Stardust earned in the current run (since the last prestige).
 var run_earned: RefCounted = BigNumber.new(0.0)
@@ -82,20 +84,74 @@ func cost_of(generator_id: String) -> RefCounted:
 	return BigNumber.new(float(def["base_cost"])).mul(scale)
 
 
+## Total cost of the next `count` purchases: cost_of * (g^count - 1) / (g - 1).
+func bulk_cost(generator_id: String, count: int) -> RefCounted:
+	var def := generator_def(generator_id)
+	if def.is_empty() or count <= 0:
+		return BigNumber.new(0.0)
+	var first: RefCounted = cost_of(generator_id)
+	var growth := float(def["cost_growth"])
+	if count == 1:
+		return first
+	if is_equal_approx(growth, 1.0):
+		return first.mul_float(count)
+	var log_scale := count * log(growth) / log(10.0)
+	var whole := int(floor(log_scale))
+	var growth_pow: RefCounted = BigNumber.new(pow(10.0, log_scale - whole), whole)
+	return first.mul(growth_pow.sub(BigNumber.new(1.0))).mul_float(1.0 / (growth - 1.0))
+
+
+## The most of this generator the current stardust can buy (0 if not even one).
+func max_affordable(generator_id: String) -> int:
+	var def := generator_def(generator_id)
+	if def.is_empty():
+		return 0
+	var first: RefCounted = cost_of(generator_id)
+	if currency.cmp(first) < 0:
+		return 0
+	var growth := float(def["cost_growth"])
+	# Solve (g^n - 1) / (g - 1) <= currency / first in the log domain, which
+	# works far beyond float range.
+	var log_ratio: float = currency.log10_value() - first.log10_value()
+	var count: int
+	if is_equal_approx(growth, 1.0):
+		count = int(floor(pow(10.0, minf(log_ratio, 6.0))))
+	elif log_ratio > 300.0:
+		count = int(floor((log_ratio * log(10.0) + log(growth - 1.0)) / log(growth)))
+	else:
+		count = int(floor(log(1.0 + pow(10.0, log_ratio) * (growth - 1.0)) / log(growth)))
+	count = clampi(count, 1, MAX_BULK)
+	# Float rounding can be off by one either way, so settle it exactly.
+	while count > 1 and currency.cmp(bulk_cost(generator_id, count)) < 0:
+		count -= 1
+	while count < MAX_BULK and currency.cmp(bulk_cost(generator_id, count + 1)) >= 0:
+		count += 1
+	return count
+
+
+func can_buy_many(generator_id: String, count: int) -> bool:
+	if generator_def(generator_id).is_empty() or count <= 0:
+		return false
+	return currency.cmp(bulk_cost(generator_id, count)) >= 0
+
+
 func can_buy(generator_id: String) -> bool:
-	if generator_def(generator_id).is_empty():
-		return false
-	return currency.cmp(cost_of(generator_id)) >= 0
+	return can_buy_many(generator_id, 1)
 
 
-## Buys one more of the generator. Returns false if it is unknown or unaffordable.
-func buy(generator_id: String) -> bool:
-	if not can_buy(generator_id):
+## Buys `count` more of the generator. Returns false if unknown or unaffordable.
+func buy_many(generator_id: String, count: int) -> bool:
+	if not can_buy_many(generator_id, count):
 		return false
-	currency = currency.sub(cost_of(generator_id))
-	owned[generator_id] = owned_count(generator_id) + 1
+	currency = currency.sub(bulk_cost(generator_id, count))
+	owned[generator_id] = owned_count(generator_id) + count
 	_check_milestones()
 	return true
+
+
+## Buys one more of the generator.
+func buy(generator_id: String) -> bool:
+	return buy_many(generator_id, 1)
 
 
 # --- Upgrades ---------------------------------------------------------------

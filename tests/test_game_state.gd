@@ -146,6 +146,67 @@ func test_offline_progress_ignores_negative_time() -> void:
 	assert_true(state.apply_offline_progress(-50.0).is_zero(), "negative elapsed gives nothing")
 
 
+# --- Bulk buying ------------------------------------------------------------
+
+func test_bulk_cost_of_one_is_next_cost() -> void:
+	var state := _new_state()
+	state.owned["asteroid_miner"] = 7
+	assert_near(state.bulk_cost("asteroid_miner", 1).to_float(), state.cost_of("asteroid_miner").to_float(), 0.0001)
+
+
+func test_bulk_cost_matches_buying_one_at_a_time() -> void:
+	var single := _new_state()
+	_set_currency(single, 1e6)
+	for i in 10:
+		single.buy("asteroid_miner")
+	var spent_singly: float = 1e6 - single.currency.to_float()
+
+	var bulk := _new_state()
+	assert_near(bulk.bulk_cost("asteroid_miner", 10).to_float(), spent_singly, 0.01)
+
+
+func test_buy_many_spends_and_adds() -> void:
+	var state := _new_state()
+	_set_currency(state, 1000.0)
+	var cost: float = state.bulk_cost("asteroid_miner", 10).to_float()
+	assert_eq(state.buy_many("asteroid_miner", 10), true, "buy result")
+	assert_eq(state.owned_count("asteroid_miner"), 10, "owned")
+	assert_near(state.currency.to_float(), 1000.0 - cost, 0.01, "currency")
+
+
+func test_buy_many_refuses_when_short() -> void:
+	var state := _new_state()
+	_set_currency(state, 100.0)
+	assert_eq(state.buy_many("asteroid_miner", 10), false, "203 needed, 100 held")
+	assert_eq(state.owned_count("asteroid_miner"), 0, "nothing bought")
+
+
+func test_max_affordable_is_exact() -> void:
+	var state := _new_state()
+	for amount in [9.0, 10.0, 100.0, 12345.0, 1e9]:
+		_set_currency(state, amount)
+		var count: int = state.max_affordable("asteroid_miner")
+		if count > 0:
+			assert_true(state.currency.cmp(state.bulk_cost("asteroid_miner", count)) >= 0, "can afford %d with %s" % [count, amount])
+		assert_true(state.currency.cmp(state.bulk_cost("asteroid_miner", count + 1)) < 0, "cannot afford %d with %s" % [count + 1, amount])
+	_set_currency(state, 9.0)
+	assert_eq(state.max_affordable("asteroid_miner"), 0, "zero when short of one")
+
+
+func test_max_affordable_handles_huge_balances() -> void:
+	var state := _new_state()
+	state.currency = BigNumber.new(1.0, 3000)
+	var count: int = state.max_affordable("asteroid_miner")
+	assert_true(count > 40000 and count <= GameState.MAX_BULK, "finite and bounded: %d" % count)
+
+
+func test_bulk_buy_crosses_milestone() -> void:
+	var state := _new_state()
+	_set_currency(state, 1e6)
+	state.buy_many("asteroid_miner", 30)
+	assert_eq(state.is_milestone_achieved("miner_25"), true, "milestone reached by one bulk buy")
+
+
 # --- Upgrades ---------------------------------------------------------------
 
 func test_upgrade_doubles_target_production() -> void:
