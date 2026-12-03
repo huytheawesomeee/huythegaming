@@ -29,6 +29,16 @@ docs/             Design notes and the project plan
 
 Open the folder in the Godot 4.4.1 editor and press F5.
 
+The current build is the core loop without final art:
+
+- Stardust accumulates from owned Asteroid Miners, ticking in fixed 0.1 s steps.
+- Each purchase costs more (cost grows 15% per miner owned).
+- Progress autosaves every 30 seconds and on quit to `user://save.json`.
+- On the next launch, production for the time you were away is added, capped at 8 hours.
+- "Reset progress" deletes the save and starts over.
+
+Generator definitions live in `data/generators.json`. Save format and migrations are in `core/save_system.gd`.
+
 ## Running the tests
 
 From the project folder:

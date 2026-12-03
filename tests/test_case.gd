@@ -22,6 +22,12 @@ func assert_eq(actual: Variant, expected: Variant, message := "") -> void:
 		_fail("expected %s but got %s%s" % [str(expected), str(actual), _suffix(message)])
 
 
+## Checks two floats match within tolerance.
+func assert_near(actual: float, expected: float, tolerance := 0.0001, message := "") -> void:
+	if absf(actual - expected) > tolerance:
+		_fail("expected %s but got %s%s" % [str(expected), str(actual), _suffix(message)])
+
+
 func _fail(text: String) -> void:
 	failures.append("%s: %s" % [current_test, text])
 

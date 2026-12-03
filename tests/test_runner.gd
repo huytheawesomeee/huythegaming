@@ -29,6 +29,10 @@ func _initialize() -> void:
 			continue
 
 		var script := load(TESTS_DIR.path_join(file_name)) as GDScript
+		if script == null or not script.can_instantiate():
+			failed += 1
+			print("FAIL  %s (script failed to compile; see errors above)" % file_name)
+			continue
 		var case = script.new()
 
 		for method in case.get_method_list():

@@ -1,0 +1,9 @@
+[
+	{
+		"id": "asteroid_miner",
+		"name": "Asteroid Miner",
+		"base_cost": 10,
+		"cost_growth": 1.15,
+		"base_production": 1
+	}
+]
