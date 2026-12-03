@@ -24,6 +24,7 @@ func test_all_files_load() -> void:
 	assert_eq(_content["generators"].size(), 10, "10 generators")
 	assert_true(_content["upgrades"].size() > 0, "upgrades present")
 	assert_true(_content["milestones"].size() > 0, "milestones present")
+	assert_true(_content["achievements"].size() > 0, "achievements present")
 	assert_true(_content["config"].has("prestige_threshold"), "config present")
 
 
@@ -81,3 +82,22 @@ func test_starting_stardust_buys_first_generator() -> void:
 	var first: Dictionary = _content["generators"][0]
 	assert_true(float(config["starting_stardust"]) >= float(first["base_cost"]),
 		"starting stardust covers the first generator")
+
+
+func test_achievements_are_valid_and_reachable() -> void:
+	var ids := _ids(_content["achievements"])
+	var types := ["total_earned", "owned", "upgrades_bought", "milestones", "collapses", "dark_matter"]
+	for def in _content["achievements"]:
+		var id: String = def["id"]
+		assert_eq(ids.count(id), 1, "unique achievement id %s" % id)
+		# The id becomes the Steam API name, which allows only these characters.
+		assert_true(id.is_valid_identifier(), "%s is a valid API name" % id)
+		assert_true(types.has(def["type"]), "%s has a known type" % id)
+		assert_true(float(def["amount"]) > 0.0, "%s amount > 0" % id)
+		assert_true(not String(def.get("description", "")).is_empty(), "%s has a description" % id)
+		if def["type"] == "owned":
+			assert_true(_has_generator(def["generator"]), "%s generator exists" % id)
+		if def["type"] == "upgrades_bought":
+			assert_true(int(def["amount"]) <= _content["upgrades"].size(), "%s is reachable" % id)
+		if def["type"] == "milestones":
+			assert_true(int(def["amount"]) <= _content["milestones"].size(), "%s is reachable" % id)

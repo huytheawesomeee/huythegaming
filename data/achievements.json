@@ -1,0 +1,18 @@
+[
+	{"id": "first_light", "name": "First Light", "description": "Buy your first Asteroid Miner.", "type": "owned", "generator": "asteroid_miner", "amount": 1},
+	{"id": "stardust_1k", "name": "Pocket Dust", "description": "Earn 1K stardust in total.", "type": "total_earned", "amount": 1e3},
+	{"id": "stardust_1m", "name": "Glittering", "description": "Earn 1M stardust in total.", "type": "total_earned", "amount": 1e6},
+	{"id": "stardust_1b", "name": "Starry Eyed", "description": "Earn 1B stardust in total.", "type": "total_earned", "amount": 1e9},
+	{"id": "stardust_1t", "name": "Constellation", "description": "Earn 1T stardust in total.", "type": "total_earned", "amount": 1e12},
+	{"id": "stardust_1qa", "name": "Galaxy Brain", "description": "Earn 1Qa stardust in total.", "type": "total_earned", "amount": 1e15},
+	{"id": "miner_100", "name": "Belt Baron", "description": "Own 100 Asteroid Miners.", "type": "owned", "generator": "asteroid_miner", "amount": 100},
+	{"id": "forge_lit", "name": "Forge Lit", "description": "Own a Star Forge.", "type": "owned", "generator": "star_forge", "amount": 1},
+	{"id": "quasar_lit", "name": "Quasar Lit", "description": "Own a Quasar Well.", "type": "owned", "generator": "quasar_well", "amount": 1},
+	{"id": "upgrades_5", "name": "Tinkerer", "description": "Own 5 upgrades in one run.", "type": "upgrades_bought", "amount": 5},
+	{"id": "upgrades_all", "name": "Fully Tuned", "description": "Own every upgrade in one run.", "type": "upgrades_bought", "amount": 11},
+	{"id": "milestones_5", "name": "Landmarks", "description": "Reach 5 milestones.", "type": "milestones", "amount": 5},
+	{"id": "milestones_all", "name": "Cartographer", "description": "Reach every milestone.", "type": "milestones", "amount": 10},
+	{"id": "collapse_1", "name": "Event Horizon", "description": "Collapse into a black hole.", "type": "collapses", "amount": 1},
+	{"id": "collapse_5", "name": "Serial Singularity", "description": "Collapse 5 times.", "type": "collapses", "amount": 5},
+	{"id": "dark_matter_10", "name": "Heavy", "description": "Hold 10 Dark Matter.", "type": "dark_matter", "amount": 10}
+]

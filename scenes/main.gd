@@ -1,7 +1,7 @@
 extends Control
 ## Connects the game state to the UI: ticks the simulation, autosaves, handles
 ## buying and prestige, and adds feedback (count-up, pulses, floating text,
-## squash, shake and sound).
+## squash, shake and sound) for purchases, milestones and achievements.
 
 const GameState = preload("res://core/game_state.gd")
 const SaveSystem = preload("res://core/save_system.gd")
@@ -50,8 +50,9 @@ var _buy_mode := 1
 @onready var _stats_label: Label = $Margin/Root/Stats
 @onready var _cosmos: Control = $Margin/Root/Columns/Left/Cosmos
 @onready var _generator_list: VBoxContainer = $Margin/Root/Columns/Left/GeneratorsScroll/Generators
-@onready var _upgrade_list: VBoxContainer = $Margin/Root/Columns/Side/UpgradesScroll/Upgrades
-@onready var _milestones_label: Label = $Margin/Root/Columns/Side/MilestonesLabel
+@onready var _upgrade_list: VBoxContainer = $Margin/Root/Columns/Side/Tabs/Upgrades/List
+@onready var _milestones_label: Label = $Margin/Root/Columns/Side/Tabs/Milestones/Text
+@onready var _achievements_label: Label = $Margin/Root/Columns/Side/Tabs/Achievements/Text
 @onready var _prestige_button: Button = $Margin/Root/Columns/Side/PrestigeButton
 @onready var _reset_button: Button = $Margin/Root/Columns/Side/ResetButton
 @onready var _status_label: Label = $Margin/Root/StatusLabel
@@ -70,6 +71,8 @@ func _ready() -> void:
 		var elapsed := Time.get_unix_time_from_system() - float(loaded["saved_at"])
 		var gained: RefCounted = state.apply_offline_progress(elapsed)
 		state.take_new_milestones()
+		state.check_achievements()
+		state.take_new_achievements()
 		_status_label.text = "Welcome back. You earned %s while away." % gained.to_display_string() if not gained.is_zero() else "Welcome back."
 
 	_shown_log = _target_log()
@@ -102,6 +105,7 @@ func _process(delta: float) -> void:
 	_update_count_up(delta)
 	_update_production_pulses(delta)
 	_announce_milestones()
+	_announce_achievements()
 	_refresh()
 
 
@@ -256,6 +260,14 @@ func _announce_milestones() -> void:
 		_float_at(_cosmos, "Milestone: %s" % milestone_name, COLOR_MILESTONE)
 
 
+func _announce_achievements() -> void:
+	for id in state.take_new_achievements():
+		var achievement_name: String = _find_def(_content["achievements"], id).get("name", id)
+		_status_label.text = "Achievement unlocked: %s." % achievement_name
+		_play("milestone")
+		_float_at(_cosmos, "Achievement: %s" % achievement_name, COLOR_GAIN)
+
+
 func _save() -> void:
 	if not SaveSystem.save_game(state, Time.get_unix_time_from_system(), SAVE_PATH):
 		push_error("Failed to write save to %s" % SAVE_PATH)
@@ -371,6 +383,7 @@ func _refresh() -> void:
 		_refresh_upgrade_button(def)
 
 	_milestones_label.text = _milestone_text()
+	_achievements_label.text = _achievement_text()
 	var gain: float = state.prestige_gain()
 	_prestige_button.text = "Collapse into Black Hole (+%d Dark Matter)\nNext Dark Matter at %s run stardust" % [
 		int(gain),
@@ -394,7 +407,7 @@ func _refresh_upgrade_button(def: Dictionary) -> void:
 
 
 func _milestone_text() -> String:
-	var lines: Array[String] = ["Milestones (permanent):"]
+	var lines: Array[String] = ["Kept after a collapse:"]
 	for def in _content["milestones"]:
 		var id: String = def["id"]
 		if state.is_milestone_achieved(id):
@@ -409,12 +422,32 @@ func _milestone_text() -> String:
 	return "\n".join(lines)
 
 
+func _achievement_text() -> String:
+	var defs: Array = _content["achievements"]
+	var lines: Array[String] = ["Unlocked %d of %d:" % [state.achieved_achievements.size(), defs.size()]]
+	for def in defs:
+		if state.is_achievement_unlocked(def["id"]):
+			lines.append("[done] %s - %s" % [def["name"], def["description"]])
+		else:
+			lines.append("%s - %s (%s/%s)" % [
+				def["name"],
+				def["description"],
+				BigNumber.new(state.achievement_progress(def)).to_display_string(),
+				BigNumber.new(float(def["amount"])).to_display_string(),
+			])
+	return "\n".join(lines)
+
+
 func _generator_name(id: String) -> String:
 	return state.generator_def(id).get("name", id)
 
 
 func _milestone_name(id: String) -> String:
-	for def in _content["milestones"]:
+	return _find_def(_content["milestones"], id).get("name", id)
+
+
+func _find_def(defs: Array, id: String) -> Dictionary:
+	for def in defs:
 		if def["id"] == id:
-			return def["name"]
-	return id
+			return def
+	return {}

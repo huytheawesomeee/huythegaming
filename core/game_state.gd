@@ -1,5 +1,6 @@
 extends RefCounted
-## Pure game state: currency, generators, upgrades, milestones and prestige.
+## Pure game state: currency, generators, upgrades, milestones, prestige and
+## achievements.
 ##
 ## Has no scene or UI references, so everything here can be unit-tested.
 ## Advance time with advance(seconds). Production runs in fixed TICK_SECONDS
@@ -31,10 +32,13 @@ var owned: Dictionary = {}
 var purchased_upgrades: Array = []
 ## Milestone ids reached. Permanent across prestige.
 var achieved_milestones: Array = []
+## Achievement ids unlocked. Permanent. Ids double as future Steam API names.
+var achieved_achievements: Array = []
 
 var generators: Array = []
 var upgrades: Array = []
 var milestones: Array = []
+var achievements: Array = []
 ## Stardust needed for the first collapse. Each collapse multiplies it by
 ## prestige_threshold_growth, so later runs take about as long as earlier ones.
 var prestige_threshold := 1e8
@@ -45,6 +49,7 @@ var starting_stardust := 10.0
 
 var _tick_accumulator := 0.0
 var _new_milestones: Array = []
+var _new_achievements: Array = []
 
 
 ## content is the Dictionary from Content.load_all().
@@ -52,6 +57,7 @@ func _init(content: Dictionary = {}) -> void:
 	generators = content.get("generators", [])
 	upgrades = content.get("upgrades", [])
 	milestones = content.get("milestones", [])
+	achievements = content.get("achievements", [])
 	var config: Dictionary = content.get("config", {})
 	prestige_threshold = float(config.get("prestige_threshold", prestige_threshold))
 	prestige_threshold_growth = float(config.get("prestige_threshold_growth", prestige_threshold_growth))
@@ -146,6 +152,7 @@ func buy_many(generator_id: String, count: int) -> bool:
 	currency = currency.sub(bulk_cost(generator_id, count))
 	owned[generator_id] = owned_count(generator_id) + count
 	_check_milestones()
+	check_achievements()
 	return true
 
 
@@ -194,6 +201,7 @@ func buy_upgrade(upgrade_id: String) -> bool:
 		return false
 	currency = currency.sub(upgrade_cost(upgrade_id))
 	purchased_upgrades.append(upgrade_id)
+	check_achievements()
 	return true
 
 
@@ -218,6 +226,55 @@ func _check_milestones() -> void:
 		if owned_count(def["generator"]) >= int(def["owned"]):
 			achieved_milestones.append(id)
 			_new_milestones.append(id)
+
+
+# --- Achievements -----------------------------------------------------------
+# No gameplay reward, so they never change the balance.
+
+func is_achievement_unlocked(achievement_id: String) -> bool:
+	return achieved_achievements.has(achievement_id)
+
+
+## Current value of whatever the achievement measures, as a float for display.
+func achievement_progress(def: Dictionary) -> float:
+	match def["type"]:
+		"total_earned":
+			return total_earned.to_float()
+		"owned":
+			return float(owned_count(def["generator"]))
+		"upgrades_bought":
+			return float(purchased_upgrades.size())
+		"milestones":
+			return float(achieved_milestones.size())
+		"collapses":
+			return float(prestige_count)
+		"dark_matter":
+			return dark_matter
+	return 0.0
+
+
+## Unlocks every achievement whose goal is met. Called after purchases, after a
+## collapse and on every advance(), so callers rarely need it directly.
+func check_achievements() -> void:
+	for def in achievements:
+		var id: String = def["id"]
+		if is_achievement_unlocked(id):
+			continue
+		var reached: bool
+		if def["type"] == "total_earned":
+			reached = total_earned.cmp(BigNumber.new(float(def["amount"]))) >= 0
+		else:
+			reached = achievement_progress(def) >= float(def["amount"])
+		if reached:
+			achieved_achievements.append(id)
+			_new_achievements.append(id)
+
+
+## Returns and clears the achievements unlocked since the last call.
+func take_new_achievements() -> Array:
+	var result := _new_achievements.duplicate()
+	_new_achievements.clear()
+	return result
 
 
 # --- Production -------------------------------------------------------------
@@ -263,6 +320,7 @@ func advance(seconds: float) -> void:
 		return
 	_tick_accumulator -= ticks * TICK_SECONDS
 	_earn(production_per_second().mul_float(TICK_SECONDS * ticks))
+	check_achievements()
 
 
 ## Adds production for time spent away. Returns the amount gained.
@@ -272,6 +330,7 @@ func apply_offline_progress(elapsed_seconds: float) -> RefCounted:
 		return BigNumber.new(0.0)
 	var gained: RefCounted = production_per_second().mul_float(capped)
 	_earn(gained)
+	check_achievements()
 	return gained
 
 
@@ -299,7 +358,7 @@ func can_prestige() -> bool:
 	return prestige_gain() >= 1.0
 
 
-## Collapses into a black hole. Keeps dark matter and milestones. Resets
+## Collapses into a black hole. Keeps dark matter, milestones and achievements. Resets
 ## currency, generators, upgrades and the run total. Returns the gain.
 func prestige() -> float:
 	if not can_prestige():
@@ -313,6 +372,7 @@ func prestige() -> float:
 		owned[def["id"]] = 0
 	purchased_upgrades.clear()
 	_tick_accumulator = 0.0
+	check_achievements()
 	return gain
 
 

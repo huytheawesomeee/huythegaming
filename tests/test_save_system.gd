@@ -18,6 +18,9 @@ func _content() -> Dictionary:
 		"milestones": [
 			{"id": "miner_25", "name": "Asteroid Belt", "generator": "asteroid_miner", "owned": 25, "multiplier": 2},
 		],
+		"achievements": [
+			{"id": "first_light", "name": "First Light", "type": "owned", "generator": "asteroid_miner", "amount": 1},
+		],
 		"config": {"prestige_threshold": 1000.0, "dark_matter_bonus": 0.25},
 	}
 
@@ -45,6 +48,7 @@ func test_round_trip_preserves_full_state() -> void:
 	state.owned["asteroid_miner"] = 30
 	state.purchased_upgrades.append("sharper_drills")
 	state.achieved_milestones.append("miner_25")
+	state.achieved_achievements.append("first_light")
 
 	assert_eq(SaveSystem.save_game(state, 1000.0, TEST_PATH), true, "save succeeds")
 	var loaded := SaveSystem.load_game(TEST_PATH, _content())
@@ -59,6 +63,7 @@ func test_round_trip_preserves_full_state() -> void:
 	assert_eq(copy.owned_count("asteroid_miner"), 30, "owned")
 	assert_eq(copy.purchased_upgrades, ["sharper_drills"], "upgrades")
 	assert_eq(copy.achieved_milestones, ["miner_25"], "milestones")
+	assert_eq(copy.achieved_achievements, ["first_light"], "achievements")
 	assert_near(float(loaded["saved_at"]), 1000.0, 0.001, "saved_at")
 	_cleanup()
 
@@ -119,9 +124,33 @@ func test_migrates_version_one_save() -> void:
 	_cleanup()
 
 
-func test_unknown_content_ids_are_dropped_on_load() -> void:
+func test_migrates_version_two_save() -> void:
+	# Version 2 had prestige data but no achievements.
 	_write_raw(JSON.stringify({
 		"version": 2,
+		"saved_at": 1.0,
+		"currency": {"m": 1.0, "e": 0},
+		"total_earned": {"m": 1.0, "e": 0},
+		"run_earned": {"m": 1.0, "e": 0},
+		"dark_matter": 2.0,
+		"prestige_count": 1,
+		"owned": {"asteroid_miner": 3},
+		"purchased_upgrades": [],
+		"achieved_milestones": [],
+	}))
+	var loaded := SaveSystem.load_game(TEST_PATH, _content())
+	assert_eq(loaded.is_empty(), false, "v2 save loads")
+	var copy: RefCounted = loaded["state"]
+	assert_eq(copy.achieved_achievements, [], "starts with none")
+	assert_near(copy.dark_matter, 2.0, 0.0001, "dark matter kept")
+	copy.check_achievements()
+	assert_eq(copy.achieved_achievements, ["first_light"], "earned ones unlock on the first check")
+	_cleanup()
+
+
+func test_unknown_content_ids_are_dropped_on_load() -> void:
+	_write_raw(JSON.stringify({
+		"version": 3,
 		"saved_at": 1.0,
 		"currency": {"m": 1.0, "e": 0},
 		"total_earned": {"m": 1.0, "e": 0},
@@ -131,10 +160,12 @@ func test_unknown_content_ids_are_dropped_on_load() -> void:
 		"owned": {"asteroid_miner": 1, "removed_generator": 9},
 		"purchased_upgrades": ["removed_upgrade", "sharper_drills"],
 		"achieved_milestones": ["removed_milestone"],
+		"achieved_achievements": ["removed_achievement", "first_light"],
 	}))
 	var copy: RefCounted = SaveSystem.load_game(TEST_PATH, _content())["state"]
 	assert_eq(copy.purchased_upgrades, ["sharper_drills"], "only known upgrades kept")
 	assert_eq(copy.achieved_milestones, [], "unknown milestone dropped")
+	assert_eq(copy.achieved_achievements, ["first_light"], "unknown achievement dropped")
 	assert_eq(copy.owned.has("removed_generator"), false, "unknown generator ignored")
 	_cleanup()
 

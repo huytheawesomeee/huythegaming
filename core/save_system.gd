@@ -6,16 +6,18 @@ extends RefCounted
 ##   1: currency and total_earned stored as {"m": mantissa, "e": exponent}
 ##   2: adds run_earned, dark_matter, prestige_count, purchased_upgrades,
 ##      achieved_milestones
+##   3: adds achieved_achievements
 
 const BigNumber = preload("res://core/big_number.gd")
 const GameState = preload("res://core/game_state.gd")
 
-const SAVE_VERSION := 2
+const SAVE_VERSION := 3
 const DEFAULT_PATH := "user://save.json"
 
 const _REQUIRED_KEYS := [
 	"currency", "total_earned", "run_earned", "dark_matter", "prestige_count",
-	"owned", "purchased_upgrades", "achieved_milestones", "saved_at",
+	"owned", "purchased_upgrades", "achieved_milestones", "achieved_achievements",
+	"saved_at",
 ]
 
 
@@ -32,6 +34,7 @@ static func to_dict(state, saved_at: float) -> Dictionary:
 		"owned": state.owned.duplicate(),
 		"purchased_upgrades": state.purchased_upgrades.duplicate(),
 		"achieved_milestones": state.achieved_milestones.duplicate(),
+		"achieved_achievements": state.achieved_achievements.duplicate(),
 	}
 
 
@@ -74,6 +77,7 @@ static func load_game(path: String, content: Dictionary) -> Dictionary:
 			state.owned[id] = int(data["owned"][id])
 	state.purchased_upgrades = _known_ids(data["purchased_upgrades"], state.upgrades)
 	state.achieved_milestones = _known_ids(data["achieved_milestones"], state.milestones)
+	state.achieved_achievements = _known_ids(data["achieved_achievements"], state.achievements)
 	return {"state": state, "saved_at": float(data["saved_at"])}
 
 
@@ -88,6 +92,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 			data = _migrate_0_to_1(data)
 		elif version == 1:
 			data = _migrate_1_to_2(data)
+		elif version == 2:
+			data = _migrate_2_to_3(data)
 		else:
 			return {}
 		if data.is_empty():
@@ -122,6 +128,13 @@ static func _migrate_1_to_2(data: Dictionary) -> Dictionary:
 	data["purchased_upgrades"] = []
 	data["achieved_milestones"] = []
 	data["version"] = 2
+	return data
+
+
+static func _migrate_2_to_3(data: Dictionary) -> Dictionary:
+	# Achievements already earned are unlocked again by the first check after loading.
+	data["achieved_achievements"] = []
+	data["version"] = 3
 	return data
 
 
