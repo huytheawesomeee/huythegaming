@@ -1,30 +1,69 @@
 extends RefCounted
-## Pure game state: currency, owned generators, and the production simulation.
+## Pure game state: currency, generators, upgrades, milestones and prestige.
 ##
 ## Has no scene or UI references, so everything here can be unit-tested.
 ## Advance time with advance(seconds). Production runs in fixed TICK_SECONDS
 ## steps, so the result does not depend on the frame rate.
+##
+## Multipliers stack like this:
+##   production = sum(base_production * owned * upgrade_mult * milestone_mult)
+##                * (1 + dark_matter_bonus * dark_matter)
 
 const BigNumber = preload("res://core/big_number.gd")
 
 const TICK_SECONDS := 0.1
 ## Offline progress is capped so a long absence does not trivialise the game.
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0
+## Upgrade target that applies to every generator.
+const ALL_GENERATORS := "all"
 
+## Stardust earned in the current run (since the last prestige).
+var run_earned: RefCounted = BigNumber.new(0.0)
 var currency: RefCounted = BigNumber.new(0.0)
 var total_earned: RefCounted = BigNumber.new(0.0)
+var dark_matter: float = 0.0
+var prestige_count: int = 0
 ## Generator id -> number owned.
 var owned: Dictionary = {}
-## Generator definitions, as loaded from data/generators.json.
+## Upgrade ids bought in the current run. Cleared by prestige.
+var purchased_upgrades: Array = []
+## Milestone ids reached. Permanent across prestige.
+var achieved_milestones: Array = []
+
 var generators: Array = []
+var upgrades: Array = []
+var milestones: Array = []
+## Stardust needed for the first collapse. Each collapse multiplies it by
+## prestige_threshold_growth, so later runs take about as long as earlier ones.
+var prestige_threshold := 1e8
+var prestige_threshold_growth := 1.0
+var dark_matter_bonus := 0.25
+## Stardust a new run starts with. Without it, the first generator could never be bought.
+var starting_stardust := 10.0
 
 var _tick_accumulator := 0.0
+var _new_milestones: Array = []
 
 
-func _init(definitions: Array = []) -> void:
-	generators = definitions
+## content is the Dictionary from Content.load_all().
+func _init(content: Dictionary = {}) -> void:
+	generators = content.get("generators", [])
+	upgrades = content.get("upgrades", [])
+	milestones = content.get("milestones", [])
+	var config: Dictionary = content.get("config", {})
+	prestige_threshold = float(config.get("prestige_threshold", prestige_threshold))
+	prestige_threshold_growth = float(config.get("prestige_threshold_growth", prestige_threshold_growth))
+	dark_matter_bonus = float(config.get("dark_matter_bonus", dark_matter_bonus))
+	starting_stardust = float(config.get("starting_stardust", starting_stardust))
 	for def in generators:
 		owned[def["id"]] = 0
+	currency = BigNumber.new(starting_stardust)
+
+
+# --- Generators -------------------------------------------------------------
+
+func generator_def(generator_id: String) -> Dictionary:
+	return _find(generators, generator_id)
 
 
 func owned_count(generator_id: String) -> int:
@@ -33,7 +72,7 @@ func owned_count(generator_id: String) -> int:
 
 ## Cost of the next purchase: base_cost * cost_growth^owned.
 func cost_of(generator_id: String) -> RefCounted:
-	var def := _definition(generator_id)
+	var def := generator_def(generator_id)
 	if def.is_empty():
 		return BigNumber.new(0.0)
 	var steps := owned_count(generator_id)
@@ -44,7 +83,7 @@ func cost_of(generator_id: String) -> RefCounted:
 
 
 func can_buy(generator_id: String) -> bool:
-	if _definition(generator_id).is_empty():
+	if generator_def(generator_id).is_empty():
 		return false
 	return currency.cmp(cost_of(generator_id)) >= 0
 
@@ -55,17 +94,106 @@ func buy(generator_id: String) -> bool:
 		return false
 	currency = currency.sub(cost_of(generator_id))
 	owned[generator_id] = owned_count(generator_id) + 1
+	_check_milestones()
 	return true
 
 
-## Total currency per second from all owned generators.
+# --- Upgrades ---------------------------------------------------------------
+
+func upgrade_def(upgrade_id: String) -> Dictionary:
+	return _find(upgrades, upgrade_id)
+
+
+func upgrade_cost(upgrade_id: String) -> RefCounted:
+	var def := upgrade_def(upgrade_id)
+	if def.is_empty():
+		return BigNumber.new(0.0)
+	return BigNumber.new(float(def["cost"]))
+
+
+func is_upgrade_purchased(upgrade_id: String) -> bool:
+	return purchased_upgrades.has(upgrade_id)
+
+
+## True when the upgrade's prerequisite (if any) is met.
+func is_upgrade_unlocked(upgrade_id: String) -> bool:
+	var def := upgrade_def(upgrade_id)
+	if def.is_empty():
+		return false
+	if def.has("requires_generator"):
+		return owned_count(def["requires_generator"]) >= int(def["requires_owned"])
+	return true
+
+
+func can_buy_upgrade(upgrade_id: String) -> bool:
+	if upgrade_def(upgrade_id).is_empty() or is_upgrade_purchased(upgrade_id):
+		return false
+	if not is_upgrade_unlocked(upgrade_id):
+		return false
+	return currency.cmp(upgrade_cost(upgrade_id)) >= 0
+
+
+func buy_upgrade(upgrade_id: String) -> bool:
+	if not can_buy_upgrade(upgrade_id):
+		return false
+	currency = currency.sub(upgrade_cost(upgrade_id))
+	purchased_upgrades.append(upgrade_id)
+	return true
+
+
+# --- Milestones -------------------------------------------------------------
+
+func is_milestone_achieved(milestone_id: String) -> bool:
+	return achieved_milestones.has(milestone_id)
+
+
+## Returns and clears the milestones reached since the last call.
+func take_new_milestones() -> Array:
+	var result := _new_milestones.duplicate()
+	_new_milestones.clear()
+	return result
+
+
+func _check_milestones() -> void:
+	for def in milestones:
+		var id: String = def["id"]
+		if is_milestone_achieved(id):
+			continue
+		if owned_count(def["generator"]) >= int(def["owned"]):
+			achieved_milestones.append(id)
+			_new_milestones.append(id)
+
+
+# --- Production -------------------------------------------------------------
+
+## Product of every upgrade and milestone multiplier that applies to this generator.
+func generator_multiplier(generator_id: String) -> float:
+	var factor := 1.0
+	for def in upgrades:
+		if not is_upgrade_purchased(def["id"]):
+			continue
+		if def["target"] == generator_id or def["target"] == ALL_GENERATORS:
+			factor *= float(def["multiplier"])
+	for def in milestones:
+		if is_milestone_achieved(def["id"]) and def["generator"] == generator_id:
+			factor *= float(def["multiplier"])
+	return factor
+
+
+func global_multiplier() -> float:
+	return 1.0 + dark_matter_bonus * dark_matter
+
+
+## Total currency per second from all owned generators, with every multiplier.
 func production_per_second() -> RefCounted:
 	var total: RefCounted = BigNumber.new(0.0)
 	for def in generators:
-		var count := owned_count(def["id"])
+		var id: String = def["id"]
+		var count := owned_count(id)
 		if count > 0:
-			total = total.add(BigNumber.new(float(def["base_production"])).mul_float(count))
-	return total
+			var base := float(def["base_production"]) * count * generator_multiplier(id)
+			total = total.add(BigNumber.new(base))
+	return total.mul_float(global_multiplier())
 
 
 ## Advances the simulation by real seconds, in whole ticks.
@@ -87,13 +215,51 @@ func apply_offline_progress(elapsed_seconds: float) -> RefCounted:
 	return gained
 
 
+# --- Prestige ---------------------------------------------------------------
+
+## Stardust this run must reach for the next collapse.
+func current_prestige_threshold() -> float:
+	return prestige_threshold * pow(prestige_threshold_growth, prestige_count)
+
+
+## Dark Matter gained by collapsing now: floor(sqrt(run_earned / current threshold)).
+## Reaching the threshold gives 1, four times the threshold gives 2, and so on.
+func prestige_gain() -> float:
+	var ratio: float = run_earned.to_float() / current_prestige_threshold()
+	return floor(sqrt(ratio))
+
+
+func can_prestige() -> bool:
+	return prestige_gain() >= 1.0
+
+
+## Collapses into a black hole. Keeps dark matter and milestones. Resets
+## currency, generators, upgrades and the run total. Returns the gain.
+func prestige() -> float:
+	if not can_prestige():
+		return 0.0
+	var gain := prestige_gain()
+	dark_matter += gain
+	prestige_count += 1
+	currency = BigNumber.new(starting_stardust)
+	run_earned = BigNumber.new(0.0)
+	for def in generators:
+		owned[def["id"]] = 0
+	purchased_upgrades.clear()
+	_tick_accumulator = 0.0
+	return gain
+
+
+# --- Internal ---------------------------------------------------------------
+
 func _earn(amount: RefCounted) -> void:
 	currency = currency.add(amount)
 	total_earned = total_earned.add(amount)
+	run_earned = run_earned.add(amount)
 
 
-func _definition(generator_id: String) -> Dictionary:
-	for def in generators:
-		if def["id"] == generator_id:
+func _find(defs: Array, id: String) -> Dictionary:
+	for def in defs:
+		if def["id"] == id:
 			return def
 	return {}

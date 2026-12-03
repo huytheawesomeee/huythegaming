@@ -1,0 +1,13 @@
+[
+	{"id": "sharper_drills", "name": "Sharper Drills", "description": "Asteroid Miners produce twice as much.", "cost": 100, "target": "asteroid_miner", "multiplier": 2},
+	{"id": "probe_vectoring", "name": "Probe Vectoring", "description": "Orbital Probes produce twice as much.", "cost": 1500, "target": "orbital_probe", "multiplier": 2, "requires_generator": "asteroid_miner", "requires_owned": 10},
+	{"id": "mirror_panels", "name": "Mirror Panels", "description": "Solar Collectors produce twice as much.", "cost": 25000, "target": "solar_collector", "multiplier": 2, "requires_generator": "orbital_probe", "requires_owned": 10},
+	{"id": "ion_harvesters", "name": "Ion Harvesters", "description": "Comet Harvesters produce twice as much.", "cost": 350000, "target": "comet_harvester", "multiplier": 2, "requires_generator": "solar_collector", "requires_owned": 10},
+	{"id": "stellar_gravity", "name": "Stellar Gravity", "description": "Nebula Siphons produce twice as much.", "cost": 4000000, "target": "nebula_siphon", "multiplier": 2, "requires_generator": "comet_harvester", "requires_owned": 10},
+	{"id": "fusion_hearts", "name": "Fusion Hearts", "description": "Star Forges produce twice as much.", "cost": 50000000, "target": "star_forge", "multiplier": 2, "requires_generator": "nebula_siphon", "requires_owned": 10},
+	{"id": "shell_weaving", "name": "Shell Weaving", "description": "Dyson Fragments produce twice as much.", "cost": 600000000, "target": "dyson_fragment", "multiplier": 2, "requires_generator": "star_forge", "requires_owned": 10},
+	{"id": "resonant_cores", "name": "Resonant Cores", "description": "Pulsar Lathes produce twice as much.", "cost": 8000000000, "target": "pulsar_lathe", "multiplier": 2, "requires_generator": "dyson_fragment", "requires_owned": 10},
+	{"id": "event_horizon_mapping", "name": "Event Horizon Mapping", "description": "Galactic Engines produce twice as much.", "cost": 100000000000, "target": "galactic_engine", "multiplier": 2, "requires_generator": "pulsar_lathe", "requires_owned": 10},
+	{"id": "quasar_lensing", "name": "Quasar Lensing", "description": "Quasar Wells produce twice as much.", "cost": 1500000000000, "target": "quasar_well", "multiplier": 2, "requires_generator": "galactic_engine", "requires_owned": 10},
+	{"id": "cosmic_alignment", "name": "Cosmic Alignment", "description": "Every generator produces 50% more.", "cost": 500000, "target": "all", "multiplier": 1.5}
+]

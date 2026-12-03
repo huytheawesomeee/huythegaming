@@ -1,9 +1,12 @@
 [
-	{
-		"id": "asteroid_miner",
-		"name": "Asteroid Miner",
-		"base_cost": 10,
-		"cost_growth": 1.15,
-		"base_production": 1
-	}
+	{"id": "asteroid_miner", "name": "Asteroid Miner", "base_cost": 10, "cost_growth": 1.15, "base_production": 1},
+	{"id": "orbital_probe", "name": "Orbital Probe", "base_cost": 150, "cost_growth": 1.15, "base_production": 10},
+	{"id": "solar_collector", "name": "Solar Collector", "base_cost": 2000, "cost_growth": 1.15, "base_production": 60},
+	{"id": "comet_harvester", "name": "Comet Harvester", "base_cost": 30000, "cost_growth": 1.15, "base_production": 400},
+	{"id": "nebula_siphon", "name": "Nebula Siphon", "base_cost": 400000, "cost_growth": 1.15, "base_production": 2500},
+	{"id": "star_forge", "name": "Star Forge", "base_cost": 5000000, "cost_growth": 1.15, "base_production": 15000},
+	{"id": "dyson_fragment", "name": "Dyson Fragment", "base_cost": 60000000, "cost_growth": 1.15, "base_production": 90000},
+	{"id": "pulsar_lathe", "name": "Pulsar Lathe", "base_cost": 700000000, "cost_growth": 1.15, "base_production": 500000},
+	{"id": "galactic_engine", "name": "Galactic Engine", "base_cost": 8000000000, "cost_growth": 1.15, "base_production": 3000000},
+	{"id": "quasar_well", "name": "Quasar Well", "base_cost": 90000000000, "cost_growth": 1.15, "base_production": 20000000}
 ]

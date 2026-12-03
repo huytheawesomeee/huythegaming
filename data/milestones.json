@@ -1,0 +1,12 @@
+[
+	{"id": "asteroid_miner_25", "name": "Asteroid Belt", "generator": "asteroid_miner", "owned": 25, "multiplier": 2},
+	{"id": "orbital_probe_25", "name": "Probe Network", "generator": "orbital_probe", "owned": 25, "multiplier": 2},
+	{"id": "solar_collector_25", "name": "Solar Field", "generator": "solar_collector", "owned": 25, "multiplier": 2},
+	{"id": "comet_harvester_25", "name": "Comet Trail", "generator": "comet_harvester", "owned": 25, "multiplier": 2},
+	{"id": "nebula_siphon_25", "name": "Nebula Reach", "generator": "nebula_siphon", "owned": 25, "multiplier": 2},
+	{"id": "star_forge_25", "name": "Star Foundry", "generator": "star_forge", "owned": 25, "multiplier": 2},
+	{"id": "dyson_fragment_25", "name": "Dyson Swarm", "generator": "dyson_fragment", "owned": 25, "multiplier": 2},
+	{"id": "pulsar_lathe_25", "name": "Pulsar Line", "generator": "pulsar_lathe", "owned": 25, "multiplier": 2},
+	{"id": "galactic_engine_25", "name": "Galactic Fleet", "generator": "galactic_engine", "owned": 25, "multiplier": 2},
+	{"id": "quasar_well_25", "name": "Quasar Field", "generator": "quasar_well", "owned": 25, "multiplier": 2}
+]

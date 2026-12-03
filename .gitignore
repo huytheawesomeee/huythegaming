@@ -14,3 +14,6 @@ steam_appid.txt
 .DS_Store
 Thumbs.db
 *.swp
+
+# Python caches (balance simulator)
+__pycache__/

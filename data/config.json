@@ -1,0 +1,6 @@
+{
+	"starting_stardust": 10,
+	"prestige_threshold": 100000000,
+	"prestige_threshold_growth": 2,
+	"dark_matter_bonus": 0.25
+}

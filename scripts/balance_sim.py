@@ -1,0 +1,239 @@
+#!/usr/bin/env python3
+"""Balance simulator for Cosmic Incremental.
+
+Plays the game with a simple strategy and reports how long each run takes.
+The formulas mirror core/game_state.gd, so numbers match the real game
+closely but are not identical (time steps are coarser, and the strategy is
+a model of a patient player, not a real one).
+
+Strategy: at each step, save up for whichever purchase has the lowest
+cost per extra stardust per second (generators, upgrades, and the value of
+milestones). Buy it as soon as it is affordable. Collapse as soon as
+prestige is available.
+
+Usage:
+    python3 scripts/balance_sim.py                 # report to stdout
+    python3 scripts/balance_sim.py --runs 6 --dt 0.5
+"""
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+MAX_RUN_SECONDS = 48 * 3600
+
+
+def load(name):
+    with open(DATA / name, encoding="utf-8") as f:
+        return json.load(f)
+
+
+class Sim:
+    def __init__(self, generators, upgrades, milestones, threshold, dm_bonus, starting_stardust, growth):
+        self.starting_stardust = starting_stardust
+        self.growth = growth
+        self.gens = generators
+        self.upgrades = upgrades
+        self.milestones = milestones
+        self.threshold = threshold
+        self.dm_bonus = dm_bonus
+        # Persistent across runs.
+        self.dark_matter = 0.0
+        self.achieved = set()
+        self.collapses = 0
+        self.run_log = []
+        self.first_run_events = []
+
+    def current_threshold(self):
+        return self.threshold * self.growth ** self.collapses
+
+    def prestige_gain(self):
+        return math.floor(math.sqrt(self.run_earned / self.current_threshold()))
+
+    def reset_run(self):
+        self.currency = float(self.starting_stardust)
+        self.run_earned = 0.0
+        self.t = 0.0
+        self.owned = {g["id"]: 0 for g in self.gens}
+        self.purchased = set()
+        self.events = []
+
+    def global_mult(self):
+        return 1.0 + self.dm_bonus * self.dark_matter
+
+    def gen_mult(self, gen_id):
+        f = 1.0
+        for u in self.upgrades:
+            if u["id"] in self.purchased and u["target"] in (gen_id, "all"):
+                f *= u["multiplier"]
+        for m in self.milestones:
+            if m["id"] in self.achieved and m["generator"] == gen_id:
+                f *= m["multiplier"]
+        return f
+
+    def pps(self):
+        total = 0.0
+        for g in self.gens:
+            n = self.owned[g["id"]]
+            if n:
+                total += g["base_production"] * n * self.gen_mult(g["id"])
+        return total * self.global_mult()
+
+    def cost_gen(self, g):
+        return g["base_cost"] * g["cost_growth"] ** self.owned[g["id"]]
+
+    def candidates(self):
+        """Yields (ratio, kind, item, cost, gain_pps)."""
+        total = self.pps()
+        gm = self.global_mult()
+        for g in self.gens:
+            gid = g["id"]
+            n = self.owned[gid]
+            cost = self.cost_gen(g)
+            gain = g["base_production"] * self.gen_mult(gid) * gm
+            # A milestone that this purchase reaches also adds its bonus.
+            for m in self.milestones:
+                if m["generator"] == gid and m["id"] not in self.achieved and n + 1 == m["owned"]:
+                    gain += g["base_production"] * (n + 1) * self.gen_mult(gid) * (m["multiplier"] - 1) * gm
+            yield (cost / gain, "generator", gid, cost, gain)
+        for u in self.upgrades:
+            if u["id"] in self.purchased:
+                continue
+            if "requires_generator" in u and self.owned[u["requires_generator"]] < u["requires_owned"]:
+                continue
+            if u["target"] == "all":
+                base = total
+            else:
+                base = self.target_pps(u["target"])
+            gain = base * (u["multiplier"] - 1)
+            if gain <= 0:
+                continue
+            yield (u["cost"] / gain, "upgrade", u["id"], u["cost"], gain)
+
+    def target_pps(self, gen_id):
+        g = next(x for x in self.gens if x["id"] == gen_id)
+        return g["base_production"] * self.owned[gen_id] * self.gen_mult(gen_id) * self.global_mult()
+
+    def best(self):
+        return min(self.candidates(), key=lambda c: c[0])
+
+    def buy_best(self):
+        bought_any = False
+        while True:
+            _, kind, item, cost, _gain = self.best()
+            if self.currency < cost:
+                return bought_any
+            self.currency -= cost
+            if kind == "generator":
+                self.owned[item] += 1
+                label = f"generator {item} #{self.owned[item]}"
+            else:
+                self.purchased.add(item)
+                label = f"upgrade {item}"
+            for m in self.milestones:
+                if m["id"] not in self.achieved and self.owned[m["generator"]] >= m["owned"]:
+                    self.achieved.add(m["id"])
+                    label2 = f"milestone {m['id']}"
+                    self.events.append((self.t, label2))
+            self.events.append((self.t, label))
+            bought_any = True
+
+    def run(self, dt, run_index):
+        self.reset_run()
+        while self.t < MAX_RUN_SECONDS:
+            gained = self.pps() * dt
+            self.currency += gained
+            self.run_earned += gained
+            self.t += dt
+            self.buy_best()
+            gain = self.prestige_gain()
+            if gain >= 1:
+                break
+        gain = self.prestige_gain()
+        summary = {
+            "run": run_index,
+            "minutes": self.t / 60.0,
+            "dark_matter_gained": gain,
+            "pps_at_end": self.pps(),
+            "generators_bought": sum(self.owned.values()),
+            "upgrades_bought": len(self.purchased),
+            "milestones": len(self.achieved),
+            "dm_before": self.dark_matter,
+        }
+        if run_index == 1:
+            self.first_run_events = list(self.events)
+        self.dark_matter += gain
+        self.collapses += 1
+        self.run_log.append(summary)
+        return summary
+
+
+def fmt_time(seconds):
+    if seconds < 3600:
+        return f"{seconds / 60:.1f} min"
+    return f"{seconds / 3600:.2f} h"
+
+
+def fmt_num(x):
+    for unit, size in (("T", 1e12), ("B", 1e9), ("M", 1e6), ("K", 1e3)):
+        if abs(x) >= size:
+            return f"{x / size:.2f}{unit}"
+    return f"{x:.1f}"
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--runs", type=int, default=6)
+    parser.add_argument("--dt", type=float, default=0.5)
+    parser.add_argument("--timeline", type=int, default=40,
+                        help="number of purchases to list for the first run")
+    parser.add_argument("--growth", type=float, default=None,
+                        help="threshold multiplier per collapse (default: from config.json)")
+    args = parser.parse_args()
+
+    config = load("config.json")
+    sim = Sim(
+        load("generators.json"),
+        load("upgrades.json"),
+        load("milestones.json"),
+        float(config["prestige_threshold"]),
+        float(config["dark_matter_bonus"]),
+        float(config["starting_stardust"]),
+        args.growth if args.growth is not None else float(config.get("prestige_threshold_growth", 1.0)),
+    )
+
+    print("# Balance report")
+    print()
+    print("Generated by `scripts/balance_sim.py` from `data/*.json`. Re-run it after changing")
+    print("content. The simulated player always buys the purchase with the lowest cost per")
+    print("stardust-per-second gain, and collapses as soon as it can. Real players will vary.")
+    print()
+    print(f"Prestige threshold: {fmt_num(sim.threshold)} stardust for the first collapse, "
+          f"x{sim.growth:g} after each collapse. "
+          f"Dark matter bonus: +{sim.dm_bonus * 100:.0f}% per dark matter.")
+    print()
+    print("| Run | Length | Dark Matter gained | Total DM after | Generators bought | Upgrades | Milestones | Production/s at end |")
+    print("|---|---|---|---|---|---|---|---|")
+    for i in range(1, args.runs + 1):
+        s = sim.run(args.dt, i)
+        print(f"| {s['run']} | {fmt_time(s['minutes'] * 60)} | {s['dark_matter_gained']} | "
+              f"{sim.dark_matter:.0f} | {s['generators_bought']} | {s['upgrades_bought']} | "
+              f"{s['milestones']} | {fmt_num(s['pps_at_end'])} |")
+
+    print()
+    print("## First run purchase timeline")
+    print()
+    print("| Time | Purchase |")
+    print("|---|---|")
+    for t, label in sim.first_run_events[:args.timeline]:
+        print(f"| {fmt_time(t)} | {label} |")
+    remaining = len(sim.first_run_events) - args.timeline
+    if remaining > 0:
+        print(f"| ... | {remaining} more purchases not shown |")
+
+
+if __name__ == "__main__":
+    main()
