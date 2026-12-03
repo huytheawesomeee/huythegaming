@@ -1,0 +1,16 @@
+# Godot: generated editor/cache data (regenerated automatically)
+.godot/
+*.translation
+
+# Godot exports and local secrets
+export_credentials.cfg
+build/
+export/
+
+# Steam: local test app id file (contains the app id used in development)
+steam_appid.txt
+
+# OS and editor noise
+.DS_Store
+Thumbs.db
+*.swp
