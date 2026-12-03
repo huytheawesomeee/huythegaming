@@ -199,10 +199,14 @@ func production_per_second() -> RefCounted:
 ## Advances the simulation by real seconds, in whole ticks.
 func advance(seconds: float) -> void:
 	_tick_accumulator += seconds
-	# The epsilon stops 0.1-second ticks from being lost to float rounding.
-	while _tick_accumulator >= TICK_SECONDS - 0.000001:
-		_tick_accumulator -= TICK_SECONDS
-		_earn(production_per_second().mul_float(TICK_SECONDS))
+	# Production cannot change inside advance(), so every whole tick is earned in
+	# one step. This keeps a long frame (minimized window, debugger pause) from
+	# looping thousands of times. The epsilon stops 0.1 s ticks being lost to rounding.
+	var ticks := int(floor((_tick_accumulator + 0.000001) / TICK_SECONDS))
+	if ticks <= 0:
+		return
+	_tick_accumulator -= ticks * TICK_SECONDS
+	_earn(production_per_second().mul_float(TICK_SECONDS * ticks))
 
 
 ## Adds production for time spent away. Returns the amount gained.
@@ -227,6 +231,12 @@ func current_prestige_threshold() -> float:
 func prestige_gain() -> float:
 	var ratio: float = run_earned.to_float() / current_prestige_threshold()
 	return floor(sqrt(ratio))
+
+
+## Run stardust needed for one more Dark Matter than collapsing now would give.
+func next_dark_matter_target() -> RefCounted:
+	var next := prestige_gain() + 1.0
+	return BigNumber.new(current_prestige_threshold() * next * next)
 
 
 func can_prestige() -> bool:

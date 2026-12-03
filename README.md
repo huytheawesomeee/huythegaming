@@ -12,7 +12,7 @@ A 2D cosmic incremental game for Steam, made in Godot 4.4.1. Full plan: [docs/PL
 1. Install Godot 4.4.1 (standard build, not .NET).
 2. Open this folder in the editor and press F5. Mouse only.
 
-Progress is saved to `user://save.json` (Godot's user data folder). The in-game "Reset progress" button deletes it.
+Progress is saved to `user://save.json` (Godot's user data folder). The in-game "Reset progress" button deletes it, after a confirmation.
 
 ## Run the tests
 

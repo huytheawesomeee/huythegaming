@@ -116,7 +116,13 @@ func to_display_string() -> String:
 	if exponent < 0:
 		return "%.2f" % to_float()
 	if exponent < 3:
-		return "%d" % int(to_float())
+		# Under 100, keep one decimal so a cost of 11.5 does not read as 11.
+		# Values are floored, like the integer form, so they never overstate.
+		var value := to_float()
+		var tenths := floorf(value * 10.0) / 10.0
+		if value < 100.0 and tenths != floorf(value):
+			return "%.1f" % tenths
+		return "%d" % int(value)
 	var tier := exponent / 3
 	if tier < SUFFIXES.size():
 		var remainder := exponent - tier * 3

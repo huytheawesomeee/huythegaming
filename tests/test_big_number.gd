@@ -64,6 +64,10 @@ func test_display_small_values() -> void:
 	assert_eq(BigNumber.new(0.0).to_display_string(), "0")
 	assert_eq(BigNumber.new(999.0).to_display_string(), "999")
 	assert_eq(BigNumber.new(0.5).to_display_string(), "0.50")
+	assert_eq(BigNumber.new(11.5).to_display_string(), "11.5", "one decimal under 100")
+	assert_eq(BigNumber.new(11.96).to_display_string(), "11.9", "floored, never rounded up")
+	assert_eq(BigNumber.new(12.0).to_display_string(), "12", "whole numbers stay whole")
+	assert_eq(BigNumber.new(150.7).to_display_string(), "150", "integers from 100")
 
 
 func test_display_suffixes() -> void:

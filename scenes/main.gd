@@ -35,6 +35,7 @@ var _row_timers: Dictionary = {}
 ## Upgrade id -> Button
 var _upgrade_buttons: Dictionary = {}
 var _prestige_dialog: ConfirmationDialog
+var _reset_dialog: ConfirmationDialog
 ## log10 of the displayed stardust. Moves towards the real value so numbers count up.
 var _shown_log := 0.0
 ## Running tweens keyed by the node they animate, so a new one replaces the old.
@@ -77,8 +78,14 @@ func _ready() -> void:
 	_prestige_dialog.confirmed.connect(_on_prestige_confirmed)
 	add_child(_prestige_dialog)
 
+	_reset_dialog = ConfirmationDialog.new()
+	_reset_dialog.title = "Reset all progress?"
+	_reset_dialog.dialog_text = "This deletes your save, including Dark Matter and milestones.\nIt cannot be undone."
+	_reset_dialog.confirmed.connect(_on_reset_confirmed)
+	add_child(_reset_dialog)
+
 	_prestige_button.pressed.connect(_on_prestige_pressed)
-	_reset_button.pressed.connect(_on_reset_pressed)
+	_reset_button.pressed.connect(_reset_dialog.popup_centered)
 	_refresh()
 
 
@@ -198,7 +205,7 @@ func _on_prestige_confirmed() -> void:
 	_refresh()
 
 
-func _on_reset_pressed() -> void:
+func _on_reset_confirmed() -> void:
 	if FileAccess.file_exists(SAVE_PATH):
 		DirAccess.remove_absolute(SAVE_PATH)
 	state = GameState.new(_content)
@@ -300,8 +307,9 @@ func _replace_tween(owner_node: Object) -> Tween:
 
 func _refresh() -> void:
 	_currency_label.text = "Stardust: %s" % _shown_currency_text()
+	var production: RefCounted = state.production_per_second()
 	_stats_label.text = "%s/s   |   Run: %s   |   Dark Matter: %d (+%d%% production)   |   Collapses: %d" % [
-		state.production_per_second().to_display_string(),
+		production.to_display_string(),
 		state.run_earned.to_display_string(),
 		int(state.dark_matter),
 		int(round((state.global_multiplier() - 1.0) * 100.0)),
@@ -329,7 +337,10 @@ func _refresh() -> void:
 
 	_milestones_label.text = _milestone_text()
 	var gain: float = state.prestige_gain()
-	_prestige_button.text = "Collapse into Black Hole (+%d Dark Matter)" % int(gain)
+	_prestige_button.text = "Collapse into Black Hole (+%d Dark Matter)\nNext Dark Matter at %s run stardust" % [
+		int(gain),
+		state.next_dark_matter_target().to_display_string(),
+	]
 	_prestige_button.disabled = not state.can_prestige()
 
 

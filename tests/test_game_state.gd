@@ -110,6 +110,20 @@ func test_advance_is_independent_of_frame_size() -> void:
 	assert_near(many_small_steps.currency.to_float(), one_big_step.currency.to_float(), 0.0001)
 
 
+func test_long_frame_matches_many_short_frames() -> void:
+	var long_frame := _new_state()
+	long_frame.owned["asteroid_miner"] = 3
+	long_frame.advance(3600.0)
+
+	var short_frames := _new_state()
+	short_frames.owned["asteroid_miner"] = 3
+	for i in 36000:
+		short_frames.advance(0.1)
+
+	assert_near(long_frame.currency.to_float(), short_frames.currency.to_float(), 0.5, "same stardust")
+	assert_near(long_frame.currency.to_float(), 10.0 + 3.0 * 3600.0, 0.5, "an hour of three miners")
+
+
 func test_offline_progress_adds_production_for_elapsed_time() -> void:
 	var state := _new_state()
 	_set_currency(state, 0.0)
@@ -229,6 +243,14 @@ func test_threshold_grows_with_each_collapse() -> void:
 	assert_eq(state.can_prestige(), false, "1000 is not enough after one collapse")
 	state.run_earned = BigNumber.new(2000.0)
 	assert_eq(state.can_prestige(), true, "2000 is enough")
+
+
+func test_next_dark_matter_target() -> void:
+	var state := _new_state()
+	state.run_earned = BigNumber.new(500.0)
+	assert_near(state.next_dark_matter_target().to_float(), 1000.0, 0.001, "first Dark Matter at the threshold")
+	state.run_earned = BigNumber.new(1500.0)
+	assert_near(state.next_dark_matter_target().to_float(), 4000.0, 0.001, "second at 4x")
 
 
 func test_cannot_prestige_below_threshold() -> void:
