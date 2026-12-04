@@ -35,10 +35,12 @@ Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `P
 | `scripts/` | `run_tests.sh`, `make_sprites.py`, `make_sounds.py`, `balance_sim.py` |
 | `docs/` | `PLAN.md` (plan), `balance.md` (generated report), `balance_notes.md` (reasoning) |
 | `steam/` | Steamworks integration (not started) |
+| `export_presets.cfg` | Export settings (Windows, Linux). Builds go to `build/`, which git ignores |
 
 ## Common changes
 
 - **Balance or content:** edit `data/*.json`. No code change needed.
+- **Windows build:** install the Godot 4.4.1 export templates, then run `godot --headless --path . --export-release "Windows Desktop" build/windows/CosmicIncremental.exe`. The result is one `.exe`, unsigned, so Windows SmartScreen warns on first run.
 - **Art or sound:** edit the generator script and re-run it. For final art, replace the files with the same names.
 - **Balance report:** `python3 scripts/balance_sim.py --runs 8 > docs/balance.md` (`--no-perks` to compare). Update `docs/balance_notes.md` if the findings change.
 - **New test:** create `tests/test_<name>.gd` extending `res://tests/test_case.gd`. Add methods named `test_*` that use `assert_true`, `assert_eq` or `assert_near`.
