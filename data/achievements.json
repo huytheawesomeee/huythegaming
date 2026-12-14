@@ -9,7 +9,7 @@
 	{"id": "forge_lit", "name": "Forge Lit", "description": "Own a Star Forge.", "type": "owned", "generator": "star_forge", "amount": 1},
 	{"id": "quasar_lit", "name": "Quasar Lit", "description": "Own a Quasar Well.", "type": "owned", "generator": "quasar_well", "amount": 1},
 	{"id": "upgrades_5", "name": "Tinkerer", "description": "Own 5 upgrades in one run.", "type": "upgrades_bought", "amount": 5},
-	{"id": "upgrades_all", "name": "Fully Tuned", "description": "Own every upgrade in one run.", "type": "upgrades_bought", "amount": 11},
+	{"id": "upgrades_all", "name": "Fully Tuned", "description": "Own every upgrade in one run.", "type": "upgrades_bought", "amount": 64},
 	{"id": "milestones_5", "name": "Landmarks", "description": "Reach 5 milestones.", "type": "milestones", "amount": 5},
 	{"id": "milestones_all", "name": "Cartographer", "description": "Reach every milestone.", "type": "milestones", "amount": 10},
 	{"id": "collapse_1", "name": "Event Horizon", "description": "Collapse into a black hole.", "type": "collapses", "amount": 1},

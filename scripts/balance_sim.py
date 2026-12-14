@@ -92,7 +92,10 @@ class Sim:
         f = 1.0
         for u in self.upgrades:
             if u["id"] in self.purchased and u["target"] in (gen_id, "all"):
-                f *= u["multiplier"]
+                if u.get("type", "multiplier") == "synergy":
+                    f *= 1.0 + u["bonus_per_source"] * self.owned[u["source"]]
+                else:
+                    f *= u["multiplier"]
         for m in self.milestones:
             if m["id"] in self.achieved and m["generator"] == gen_id:
                 f *= m["multiplier"]
@@ -105,6 +108,15 @@ class Sim:
             if n:
                 total += g["base_production"] * n * self.gen_mult(g["id"])
         return total * self.global_mult()
+
+    def upgrade_unlocked(self, u):
+        if "requires_generator" in u and self.owned[u["requires_generator"]] < u["requires_owned"]:
+            return False
+        if "requires_source_owned" in u and self.owned[u["source"]] < u["requires_source_owned"]:
+            return False
+        if "requires_types_owned" in u and sum(1 for n in self.owned.values() if n > 0) < u["requires_types_owned"]:
+            return False
+        return True
 
     def cost_gen(self, g):
         return g["base_cost"] * self.perk_product("generator_cost") * g["cost_growth"] ** self.owned[g["id"]]
@@ -126,13 +138,16 @@ class Sim:
         for u in self.upgrades:
             if u["id"] in self.purchased:
                 continue
-            if "requires_generator" in u and self.owned[u["requires_generator"]] < u["requires_owned"]:
+            if not self.upgrade_unlocked(u):
                 continue
             if u["target"] == "all":
                 base = total
             else:
                 base = self.target_pps(u["target"])
-            gain = base * (u["multiplier"] - 1)
+            if u.get("type", "multiplier") == "synergy":
+                gain = base * u["bonus_per_source"] * self.owned[u["source"]]
+            else:
+                gain = base * (u["multiplier"] - 1)
             if gain <= 0:
                 continue
             cost = self.upgrade_cost(u)

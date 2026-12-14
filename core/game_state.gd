@@ -189,14 +189,50 @@ func is_upgrade_purchased(upgrade_id: String) -> bool:
 	return purchased_upgrades.has(upgrade_id)
 
 
-## True when the upgrade's prerequisite (if any) is met.
+## True when every prerequisite of the upgrade is met:
+##   requires_generator + requires_owned: own that many of one generator
+##   requires_source_owned: own that many of the synergy's source generator
+##   requires_types_owned: own at least one of that many generator types
 func is_upgrade_unlocked(upgrade_id: String) -> bool:
 	var def := upgrade_def(upgrade_id)
 	if def.is_empty():
 		return false
-	if def.has("requires_generator"):
-		return owned_count(def["requires_generator"]) >= int(def["requires_owned"])
+	if def.has("requires_generator") and owned_count(def["requires_generator"]) < int(def["requires_owned"]):
+		return false
+	if def.has("requires_source_owned") and owned_count(def["source"]) < int(def["requires_source_owned"]):
+		return false
+	if def.has("requires_types_owned") and types_owned() < int(def["requires_types_owned"]):
+		return false
 	return true
+
+
+## Number of generator types with at least one owned.
+func types_owned() -> int:
+	var count := 0
+	for def in generators:
+		if owned_count(def["id"]) > 0:
+			count += 1
+	return count
+
+
+## Ids of upgrades that are unlocked and not yet bought, cheapest first.
+func buyable_upgrades() -> Array:
+	var ids: Array = []
+	for def in upgrades:
+		var id: String = def["id"]
+		if not is_upgrade_purchased(id) and is_upgrade_unlocked(id):
+			ids.append(id)
+	ids.sort_custom(func(a: String, b: String) -> bool: return upgrade_cost(a).cmp(upgrade_cost(b)) < 0)
+	return ids
+
+
+## Buys every affordable upgrade, cheapest first. Returns how many were bought.
+func buy_all_affordable_upgrades() -> int:
+	var bought := 0
+	for id in buyable_upgrades():
+		if buy_upgrade(id):
+			bought += 1
+	return bought
 
 
 func can_buy_upgrade(upgrade_id: String) -> bool:
@@ -291,12 +327,17 @@ func take_new_achievements() -> Array:
 # --- Production -------------------------------------------------------------
 
 ## Product of every upgrade and milestone multiplier that applies to this generator.
+## A synergy upgrade adds bonus_per_source for each of its source generator owned.
 func generator_multiplier(generator_id: String) -> float:
 	var factor := 1.0
 	for def in upgrades:
 		if not is_upgrade_purchased(def["id"]):
 			continue
-		if def["target"] == generator_id or def["target"] == ALL_GENERATORS:
+		if def["target"] != generator_id and def["target"] != ALL_GENERATORS:
+			continue
+		if def.get("type", "multiplier") == "synergy":
+			factor *= 1.0 + float(def["bonus_per_source"]) * owned_count(def["source"])
+		else:
 			factor *= float(def["multiplier"])
 	for def in milestones:
 		if is_milestone_achieved(def["id"]) and def["generator"] == generator_id:

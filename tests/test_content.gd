@@ -53,11 +53,19 @@ func test_upgrade_targets_and_requirements_exist() -> void:
 	for def in _content["upgrades"]:
 		var target: String = def["target"]
 		assert_true(target == "all" or _has_generator(target), "%s target exists" % def["id"])
-		assert_true(float(def["multiplier"]) > 1.0, "%s multiplier > 1" % def["id"])
 		assert_true(float(def["cost"]) > 0.0, "%s cost > 0" % def["id"])
 		if def.has("requires_generator"):
 			assert_true(_has_generator(def["requires_generator"]), "%s requirement exists" % def["id"])
 			assert_true(int(def["requires_owned"]) > 0, "%s requirement count > 0" % def["id"])
+		if def.get("type", "multiplier") == "synergy":
+			assert_true(_has_generator(def["source"]), "%s source exists" % def["id"])
+			assert_true(def["source"] != target, "%s source differs from target" % def["id"])
+			assert_true(float(def["bonus_per_source"]) > 0.0, "%s bonus > 0" % def["id"])
+		else:
+			assert_true(float(def["multiplier"]) > 1.0, "%s multiplier > 1" % def["id"])
+		if def.has("requires_types_owned"):
+			var types := int(def["requires_types_owned"])
+			assert_true(types >= 1 and types <= _content["generators"].size(), "%s types requirement reachable" % def["id"])
 
 
 func test_milestones_reference_real_generators() -> void:
@@ -116,3 +124,20 @@ func test_perks_are_valid() -> void:
 			assert_true(value > 0.0 and value < 1.0, "%s is a discount" % id)
 		else:
 			assert_true(value > 0.0, "%s value > 0" % id)
+
+
+func test_tier_costs_rise_within_each_generator() -> void:
+	var last_cost := {}
+	for def in _content["upgrades"]:
+		if def.get("type", "multiplier") != "multiplier" or def["target"] == "all":
+			continue
+		var target: String = def["target"]
+		var cost := float(def["cost"])
+		assert_true(cost > float(last_cost.get(target, 0.0)), "%s costs more than the tier before" % def["id"])
+		last_cost[target] = cost
+
+
+func test_every_upgrade_achievement_matches_upgrade_count() -> void:
+	for def in _content["achievements"]:
+		if def["id"] == "upgrades_all":
+			assert_eq(int(def["amount"]), _content["upgrades"].size(), "upgrades_all needs every upgrade")

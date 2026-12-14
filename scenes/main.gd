@@ -19,6 +19,10 @@ const SFX_FILES := {
 	"collapse": "res://audio/collapse.wav",
 }
 const GENERATOR_ICON := "res://art/sprites/miner.png"
+## The panels and buttons refresh this often. The stardust count-up runs every frame.
+const REFRESH_INTERVAL := 0.1
+## Locked upgrades shown after the buyable ones, as a preview of what comes next.
+const LOCKED_PREVIEW := 3
 ## Buy amounts for the toggle. 0 means "as many as you can afford".
 const BUY_MODES := [1, 10, 0]
 
@@ -36,6 +40,12 @@ var _generator_rows: Dictionary = {}
 var _row_timers: Dictionary = {}
 ## Upgrade id -> Button
 var _upgrade_buttons: Dictionary = {}
+var _buy_all_button: Button
+var _show_bought_button: Button
+var _show_bought := false
+## Visible upgrade ids in display order, so the list is only reordered when it changes.
+var _shown_upgrades: Array = []
+var _refresh_timer := 0.0
 ## Perk id -> Button
 var _perk_buttons: Dictionary = {}
 var _perk_balance_label: Label
@@ -103,6 +113,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_refresh_timer += delta
 	state.advance(delta)
 	_autosave_timer += delta
 	if _autosave_timer >= AUTOSAVE_INTERVAL:
@@ -112,7 +123,9 @@ func _process(delta: float) -> void:
 	_update_production_pulses(delta)
 	_announce_milestones()
 	_announce_achievements()
-	_refresh()
+	_currency_label.text = "Stardust: %s" % _shown_currency_text()
+	if _refresh_timer >= REFRESH_INTERVAL:
+		_refresh()
 
 
 func _notification(what: int) -> void:
@@ -194,15 +207,26 @@ func _build_generator_rows() -> void:
 
 
 func _build_upgrade_buttons() -> void:
+	_buy_all_button = Button.new()
+	_buy_all_button.text = "Buy all affordable"
+	_buy_all_button.custom_minimum_size = Vector2(0, 36)
+	_buy_all_button.pressed.connect(_on_buy_all_upgrades_pressed)
+	_upgrade_list.add_child(_buy_all_button)
 	for def in _content["upgrades"]:
 		var id: String = def["id"]
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(0, 44)
 		button.tooltip_text = def.get("description", "")
 		button.pressed.connect(_on_buy_upgrade_pressed.bind(id))
+		button.visible = false
 		_upgrade_list.add_child(button)
 		_upgrade_buttons[id] = button
-
+	_show_bought_button = Button.new()
+	_show_bought_button.flat = true
+	_show_bought_button.pressed.connect(func() -> void:
+		_show_bought = not _show_bought
+		_refresh())
+	_upgrade_list.add_child(_show_bought_button)
 
 func _build_perk_buttons() -> void:
 	_tabs.set_tab_title(_perk_list.get_parent().get_index(), "Dark Matter")
@@ -251,6 +275,16 @@ func _on_buy_perk_pressed(id: String) -> void:
 		_play("upgrade")
 		_squash(button)
 		_float_at(button, "Perk!", COLOR_MILESTONE)
+	_refresh()
+
+
+func _on_buy_all_upgrades_pressed() -> void:
+	var bought: int = state.buy_all_affordable_upgrades()
+	if bought > 0:
+		_status_label.text = "Bought %d upgrade%s." % [bought, "" if bought == 1 else "s"]
+		_play("upgrade")
+		_squash(_buy_all_button)
+		_float_at(_buy_all_button, "Upgraded x%d!" % bought, COLOR_GAIN)
 	_refresh()
 
 
@@ -384,6 +418,7 @@ func _replace_tween(owner_node: Object) -> Tween:
 # --- Refreshing the display -------------------------------------------------
 
 func _refresh() -> void:
+	_refresh_timer = 0.0
 	_currency_label.text = "Stardust: %s" % _shown_currency_text()
 	var production: RefCounted = state.production_per_second()
 	_stats_label.text = "%s/s   |   Run: %s   |   Dark Matter: %d (%d to spend, +%d%% production)   |   Collapses: %d" % [
@@ -412,8 +447,7 @@ func _refresh() -> void:
 		button.text = "Buy %d for %s" % [amount, state.bulk_cost(id, amount).to_display_string()]
 		button.disabled = not state.can_buy_many(id, amount)
 
-	for def in _content["upgrades"]:
-		_refresh_upgrade_button(def)
+	_refresh_upgrades()
 
 	_milestones_label.text = _milestone_text()
 	_achievements_label.text = _achievement_text()
@@ -426,18 +460,68 @@ func _refresh() -> void:
 	_prestige_button.disabled = not state.can_prestige()
 
 
+## Shows buyable upgrades cheapest first, then a few locked ones as a preview.
+## Bought ones are listed last, only when the player asks to see them.
+func _refresh_upgrades() -> void:
+	var shown: Array = state.buyable_upgrades()
+	var locked: Array = []
+	var bought: Array = []
+	for def in _content["upgrades"]:
+		var id: String = def["id"]
+		if state.is_upgrade_purchased(id):
+			bought.append(id)
+		elif not state.is_upgrade_unlocked(id):
+			locked.append(id)
+	locked.sort_custom(func(a: String, b: String) -> bool: return state.upgrade_cost(a).cmp(state.upgrade_cost(b)) < 0)
+	shown.append_array(locked.slice(0, LOCKED_PREVIEW))
+	if _show_bought:
+		shown.append_array(bought)
+
+	if shown != _shown_upgrades:
+		_shown_upgrades = shown
+		for id in _upgrade_buttons:
+			_upgrade_buttons[id].visible = false
+		for index in shown.size():
+			var button: Button = _upgrade_buttons[shown[index]]
+			button.visible = true
+			_upgrade_list.move_child(button, index + 1)
+		_upgrade_list.move_child(_show_bought_button, -1)
+
+	for id in shown:
+		_refresh_upgrade_button(state.upgrade_def(id))
+	var any_affordable := false
+	for id in state.buyable_upgrades():
+		if state.can_buy_upgrade(id):
+			any_affordable = true
+			break
+	_buy_all_button.disabled = not any_affordable
+	_show_bought_button.visible = not bought.is_empty()
+	_show_bought_button.text = "%s bought (%d)" % ["Hide" if _show_bought else "Show", bought.size()]
+
+
 func _refresh_upgrade_button(def: Dictionary) -> void:
 	var id: String = def["id"]
 	var button: Button = _upgrade_buttons[id]
 	if state.is_upgrade_purchased(id):
-		button.text = "%s - purchased" % def["name"]
+		button.text = "%s - bought" % def["name"]
 		button.disabled = true
 	elif not state.is_upgrade_unlocked(id):
-		button.text = "%s - requires %s x%d" % [def["name"], _generator_name(def["requires_generator"]), int(def["requires_owned"])]
+		button.text = "%s - %s" % [def["name"], _requirement_text(def)]
 		button.disabled = true
 	else:
 		button.text = "%s - %s" % [def["name"], state.upgrade_cost(id).to_display_string()]
 		button.disabled = not state.can_buy_upgrade(id)
+
+
+func _requirement_text(def: Dictionary) -> String:
+	var parts: Array[String] = []
+	if def.has("requires_generator"):
+		parts.append("%s x%d" % [_generator_name(def["requires_generator"]), int(def["requires_owned"])])
+	if def.has("requires_source_owned"):
+		parts.append("%s x%d" % [_generator_name(def["source"]), int(def["requires_source_owned"])])
+	if def.has("requires_types_owned"):
+		parts.append("%d kinds of generator" % int(def["requires_types_owned"]))
+	return "needs " + ", ".join(parts)
 
 
 func _refresh_perks() -> void:
