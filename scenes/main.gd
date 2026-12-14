@@ -18,7 +18,9 @@ const SFX_FILES := {
 	"milestone": "res://audio/milestone.wav",
 	"collapse": "res://audio/collapse.wav",
 }
-const GENERATOR_ICON := "res://art/sprites/miner.png"
+const GENERATOR_ICON_DIR := "res://art/sprites/generators/"
+const FALLBACK_ICON := "res://art/sprites/miner.png"
+const UPGRADE_BADGE_DIR := "res://art/sprites/upgrades/"
 ## The panels and buttons refresh this often. The stardust count-up runs every frame.
 const REFRESH_INTERVAL := 0.1
 ## Locked upgrades shown after the buyable ones, as a preview of what comes next.
@@ -184,7 +186,7 @@ func _build_generator_rows() -> void:
 		row.add_theme_constant_override("separation", 12)
 
 		var icon := TextureRect.new()
-		icon.texture = load(GENERATOR_ICON)
+		icon.texture = _load_icon(GENERATOR_ICON_DIR + id + ".png")
 		icon.custom_minimum_size = Vector2(48, 48)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -217,6 +219,8 @@ func _build_upgrade_buttons() -> void:
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(0, 44)
 		button.tooltip_text = def.get("description", "")
+		button.icon = _load_icon(UPGRADE_BADGE_DIR + _upgrade_kind(def) + ".png")
+		button.add_theme_constant_override("icon_max_width", 32)
 		button.pressed.connect(_on_buy_upgrade_pressed.bind(id))
 		button.visible = false
 		_upgrade_list.add_child(button)
@@ -327,11 +331,14 @@ func _announce_milestones() -> void:
 
 
 func _announce_achievements() -> void:
-	for id in state.take_new_achievements():
-		var achievement_name: String = _find_def(_content["achievements"], id).get("name", id)
+	var unlocked: Array = state.take_new_achievements()
+	for index in unlocked.size():
+		var achievement_name: String = _find_def(_content["achievements"], unlocked[index]).get("name", unlocked[index])
 		_status_label.text = "Achievement unlocked: %s." % achievement_name
+		# Several can unlock at once, so stack their messages instead of overlapping them.
+		_float_at(_cosmos, "Achievement: %s" % achievement_name, COLOR_GAIN, Vector2(0, 32 * index))
+	if not unlocked.is_empty():
 		_play("milestone")
-		_float_at(_cosmos, "Achievement: %s" % achievement_name, COLOR_GAIN)
 
 
 func _save() -> void:
@@ -400,11 +407,11 @@ func _shake(strength: float) -> void:
 
 
 ## Shows a floating message above the centre of a control.
-func _float_at(control: Control, message: String, color: Color) -> void:
+func _float_at(control: Control, message: String, color: Color, offset := Vector2.ZERO) -> void:
 	var local: Vector2 = control.get_global_rect().get_center() - get_global_rect().position
 	var label: Label = FloatingText.new()
 	add_child(label)
-	label.show_message(message, local - Vector2(0, control.size.y / 2.0), color)
+	label.show_message(message, local - Vector2(0, control.size.y / 2.0) + offset, color)
 
 
 func _replace_tween(owner_node: Object) -> Tween:
@@ -570,6 +577,22 @@ func _achievement_text() -> String:
 				BigNumber.new(float(def["amount"])).to_display_string(),
 			])
 	return "\n".join(lines)
+
+
+## Loads an icon, or the miner sprite if the file is missing (for example new content without art yet).
+func _load_icon(path: String) -> Texture2D:
+	if ResourceLoader.exists(path):
+		return load(path)
+	return load(FALLBACK_ICON)
+
+
+## "tier", "synergy" or "global": picks the badge shown on an upgrade button.
+func _upgrade_kind(def: Dictionary) -> String:
+	if def.get("type", "multiplier") == "synergy":
+		return "synergy"
+	if def["target"] == GameState.ALL_GENERATORS:
+		return "global"
+	return "tier"
 
 
 func _generator_name(id: String) -> String:

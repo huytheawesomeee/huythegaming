@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Generates the watercolor storybook sprites in art/sprites/.
+"""Generates the watercolor storybook sprites in art/sprites/: cosmos pieces,
+one icon per generator (generators/<id>.png) and upgrade badges (upgrades/).
 
 The sprites are procedural: each shape is drawn as a mask, wobbled with noise
 so the edges look hand-painted, filled with pigment variation, and darkened
@@ -210,6 +211,139 @@ def make_background(size=512):
     return canvas.image().convert("RGB").convert("RGBA")
 
 
+# --- Generator icons and upgrade badges --------------------------------------
+# Shapes are given in unit coordinates (0..1 across the icon), so each icon is a
+# short list of washes. Every generator icon sits on a soft round badge in its
+# own colour, so the list reads as one set.
+
+ICON_SIZE = 96
+
+
+def _u(points, size, s):
+    return [(x * size * s, y * size * s) for x, y in points]
+
+
+def m_ellipse(cx, cy, rx, ry, size=ICON_SIZE):
+    return draw_mask(size, lambda d, s: d.ellipse(
+        [(cx - rx) * size * s, (cy - ry) * size * s, (cx + rx) * size * s, (cy + ry) * size * s], fill=255))
+
+
+def m_poly(points, size=ICON_SIZE):
+    return draw_mask(size, lambda d, s: d.polygon(_u(points, size, s), fill=255))
+
+
+def m_rect(x0, y0, x1, y1, radius=0.0, size=ICON_SIZE):
+    return draw_mask(size, lambda d, s: d.rounded_rectangle(
+        [x0 * size * s, y0 * size * s, x1 * size * s, y1 * size * s], radius=radius * size * s, fill=255))
+
+
+def m_ring(cx, cy, rx, ry, thickness, size=ICON_SIZE):
+    outer = m_ellipse(cx, cy, rx, ry, size)
+    inner = m_ellipse(cx, cy, max(rx - thickness, 0.001), max(ry - thickness, 0.001), size)
+    return np.clip(outer - inner, 0, 1)
+
+
+def m_beam(x0, y0, x1, y1, width, size=ICON_SIZE):
+    """A tapered stroke from (x0, y0) to (x1, y1)."""
+    nx, ny = -(y1 - y0), x1 - x0
+    length = math.hypot(nx, ny) or 1.0
+    nx, ny = nx / length * width, ny / length * width
+    return m_poly([(x0 + nx, y0 + ny), (x1 + nx * 0.3, y1 + ny * 0.3), (x1 - nx * 0.3, y1 - ny * 0.3), (x0 - nx, y0 - ny)], size)
+
+
+def m_star(cx, cy, outer, inner, points=5, size=ICON_SIZE):
+    pts = []
+    for i in range(points * 2):
+        angle = -math.pi / 2 + i * math.pi / points
+        rad = outer if i % 2 == 0 else inner
+        pts.append((cx + rad * math.cos(angle), cy + rad * math.sin(angle)))
+    return m_poly(pts, size)
+
+
+def paint(seed, badge_color, layers):
+    """layers: list of (mask, colour, opacity). Returns the icon image."""
+    rng = np.random.default_rng(seed)
+    canvas = Canvas(ICON_SIZE, ICON_SIZE)
+    canvas.wash(m_ellipse(0.5, 0.5, 0.46, 0.46), hex_rgb(badge_color), rng, opacity=0.55, edge_dark=0.15, texture=0.3)
+    for mask, color, opacity in layers:
+        canvas.wash(mask, hex_rgb(color), rng, opacity=opacity)
+    return canvas.image()
+
+
+def generator_icons():
+    rock = [(0.18, 0.62), (0.3, 0.45), (0.5, 0.42), (0.7, 0.5), (0.8, 0.7), (0.6, 0.82), (0.3, 0.8)]
+    return {
+        "asteroid_miner": paint(101, "#d9d4c7", [
+            (m_poly(rock), "#a7b8a0", 0.95),
+            (m_poly([(0.42, 0.44), (0.62, 0.44), (0.52, 0.16)]), "#e8a87c", 0.95),
+            (m_rect(0.4, 0.4, 0.64, 0.48, 0.02), "#4a5f7f", 0.9),
+        ]),
+        "orbital_probe": paint(102, "#c9d6f0", [
+            (np.clip(m_ellipse(0.42, 0.42, 0.28, 0.28) - m_ellipse(0.52, 0.32, 0.24, 0.24), 0, 1), "#7f8fa6", 0.95),
+            (m_rect(0.45, 0.5, 0.7, 0.72, 0.04), "#9bb7d4", 0.95),
+            (m_beam(0.4, 0.42, 0.66, 0.2, 0.012), "#4a5f7f", 0.9),
+            (m_ellipse(0.68, 0.18, 0.04, 0.04), "#f6d365", 0.95),
+        ]),
+        "solar_collector": paint(103, "#f6e4c0", [
+            (m_rect(0.1, 0.38, 0.4, 0.62, 0.02), "#6d8fc7", 0.95),
+            (m_rect(0.6, 0.38, 0.9, 0.62, 0.02), "#6d8fc7", 0.95),
+            (m_rect(0.4, 0.48, 0.6, 0.52), "#4a5f7f", 0.9),
+            (m_ellipse(0.5, 0.5, 0.09, 0.09), "#f6d365", 0.95),
+        ]),
+        "comet_harvester": paint(104, "#cfe6ee", [
+            (m_poly([(0.56, 0.3), (0.76, 0.5), (0.12, 0.86)]), "#9fcadb", 0.75),
+            (m_ellipse(0.66, 0.4, 0.13, 0.13), "#7fb3c9", 0.95),
+            (m_ring(0.68, 0.38, 0.22, 0.22, 0.04), "#4a5f7f", 0.6),
+        ]),
+        "nebula_siphon": paint(105, "#e7d3ec", [
+            (m_ellipse(0.38, 0.32, 0.22, 0.14), "#d9a7c7", 0.7),
+            (m_ellipse(0.62, 0.3, 0.2, 0.13), "#b69bd4", 0.7),
+            (m_poly([(0.28, 0.42), (0.72, 0.42), (0.55, 0.62), (0.55, 0.84), (0.45, 0.84), (0.45, 0.62)]), "#7d6aa8", 0.95),
+        ]),
+        "star_forge": paint(106, "#f3d0b0", [
+            (m_poly([(0.18, 0.56), (0.82, 0.56), (0.7, 0.66), (0.6, 0.66), (0.62, 0.8), (0.38, 0.8), (0.4, 0.66), (0.3, 0.66)]), "#5c5470", 0.95),
+            (m_star(0.5, 0.32, 0.2, 0.09), "#f6d365", 0.95),
+        ]),
+        "dyson_fragment": paint(107, "#f6e4c0", [
+            (m_ellipse(0.5, 0.5, 0.15, 0.15), "#f6b365", 0.95),
+            (np.clip(m_ring(0.5, 0.5, 0.33, 0.33, 0.07) - m_rect(0.0, 0.44, 1.0, 0.56) - m_rect(0.44, 0.0, 0.56, 1.0), 0, 1), "#7f8fa6", 0.95),
+        ]),
+        "pulsar_lathe": paint(108, "#d6e0f0", [
+            (m_beam(0.5, 0.5, 0.12, 0.12, 0.06), "#8fa8d8", 0.85),
+            (m_beam(0.5, 0.5, 0.88, 0.88, 0.06), "#8fa8d8", 0.85),
+            (m_ring(0.5, 0.5, 0.24, 0.24, 0.04), "#4a5f7f", 0.85),
+            (m_ellipse(0.5, 0.5, 0.1, 0.1), "#fbf3e4", 0.95),
+        ]),
+        "galactic_engine": paint(109, "#dcd3ee", [
+            (m_ring(0.5, 0.5, 0.36, 0.18, 0.06), "#b69bd4", 0.9),
+            (m_ring(0.5, 0.5, 0.2, 0.34, 0.06), "#8fa8d8", 0.8),
+            (m_ellipse(0.5, 0.5, 0.1, 0.1), "#fff3c4", 0.95),
+        ]),
+        "quasar_well": paint(110, "#c7c3dc", [
+            (m_beam(0.5, 0.5, 0.5, 0.06, 0.04), "#c9e4f0", 0.9),
+            (m_beam(0.5, 0.5, 0.5, 0.94, 0.04), "#c9e4f0", 0.9),
+            (m_ring(0.5, 0.5, 0.36, 0.14, 0.07), "#f6b365", 0.95),
+            (m_ellipse(0.5, 0.5, 0.12, 0.1), "#2e2a40", 0.95),
+        ]),
+    }
+
+
+def upgrade_badges():
+    return {
+        "tier": paint(201, "#d8ecd8", [
+            (m_poly([(0.5, 0.18), (0.8, 0.5), (0.62, 0.5), (0.62, 0.8), (0.38, 0.8), (0.38, 0.5), (0.2, 0.5)]), "#5f9e7a", 0.95),
+        ]),
+        "synergy": paint(202, "#e7d3ec", [
+            (m_ring(0.38, 0.5, 0.2, 0.2, 0.07), "#9b7fc4", 0.95),
+            (m_ring(0.62, 0.5, 0.2, 0.2, 0.07), "#d98aa8", 0.95),
+        ]),
+        "global": paint(203, "#f6e4c0", [
+            (m_star(0.5, 0.5, 0.38, 0.18, points=8), "#f6b365", 0.9),
+            (m_ellipse(0.5, 0.5, 0.13, 0.13), "#fff3c4", 0.95),
+        ]),
+    }
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     outputs = {
@@ -219,7 +353,12 @@ def main():
         "miner.png": make_miner(),
         "background.png": make_background(),
     }
+    for gen_id, image in generator_icons().items():
+        outputs[f"generators/{gen_id}.png"] = image
+    for kind, image in upgrade_badges().items():
+        outputs[f"upgrades/{kind}.png"] = image
     for name, image in outputs.items():
+        (OUT / name).parent.mkdir(parents=True, exist_ok=True)
         image.save(OUT / name)
         print(f"wrote {OUT / name} {image.size}")
 
