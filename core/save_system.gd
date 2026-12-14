@@ -8,17 +8,18 @@ extends RefCounted
 ##      achieved_milestones
 ##   3: adds achieved_achievements
 ##   4: adds purchased_perks (Dark Matter spent is worked out from their costs)
+##   5: adds play_seconds, finished
 
 const BigNumber = preload("res://core/big_number.gd")
 const GameState = preload("res://core/game_state.gd")
 
-const SAVE_VERSION := 4
+const SAVE_VERSION := 5
 const DEFAULT_PATH := "user://save.json"
 
 const _REQUIRED_KEYS := [
 	"currency", "total_earned", "run_earned", "dark_matter", "prestige_count",
 	"owned", "purchased_upgrades", "achieved_milestones", "achieved_achievements",
-	"purchased_perks", "saved_at",
+	"purchased_perks", "play_seconds", "finished", "saved_at",
 ]
 
 
@@ -37,6 +38,8 @@ static func to_dict(state, saved_at: float) -> Dictionary:
 		"achieved_milestones": state.achieved_milestones.duplicate(),
 		"achieved_achievements": state.achieved_achievements.duplicate(),
 		"purchased_perks": state.purchased_perks.duplicate(),
+		"play_seconds": state.play_seconds,
+		"finished": state.finished,
 	}
 
 
@@ -81,6 +84,8 @@ static func load_game(path: String, content: Dictionary) -> Dictionary:
 	state.achieved_milestones = _known_ids(data["achieved_milestones"], state.milestones)
 	state.achieved_achievements = _known_ids(data["achieved_achievements"], state.achievements)
 	state.purchased_perks = _known_ids(data["purchased_perks"], state.perks)
+	state.play_seconds = float(data["play_seconds"])
+	state.finished = bool(data["finished"])
 	# Spending is recomputed from current perk costs, so a removed perk is refunded.
 	var spent := 0.0
 	for id in state.purchased_perks:
@@ -104,6 +109,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 			data = _migrate_2_to_3(data)
 		elif version == 3:
 			data = _migrate_3_to_4(data)
+		elif version == 4:
+			data = _migrate_4_to_5(data)
 		else:
 			return {}
 		if data.is_empty():
@@ -151,6 +158,13 @@ static func _migrate_2_to_3(data: Dictionary) -> Dictionary:
 static func _migrate_3_to_4(data: Dictionary) -> Dictionary:
 	data["purchased_perks"] = []
 	data["version"] = 4
+	return data
+
+
+static func _migrate_4_to_5(data: Dictionary) -> Dictionary:
+	data["play_seconds"] = 0.0
+	data["finished"] = false
+	data["version"] = 5
 	return data
 
 

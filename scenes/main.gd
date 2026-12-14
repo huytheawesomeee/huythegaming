@@ -264,7 +264,13 @@ func _on_buy_generator_pressed(id: String) -> void:
 
 func _on_buy_upgrade_pressed(id: String) -> void:
 	var button: Button = _upgrade_buttons[id]
-	if state.buy_upgrade(id):
+	if state.is_finale(id) and state.buy_upgrade(id):
+		_play("collapse")
+		_shake(14.0)
+		_cosmos.pulse(1.0)
+		_save()
+		_show_ending()
+	elif state.buy_upgrade(id):
 		_status_label.text = "Upgraded: %s." % state.upgrade_def(id)["name"]
 		_play("upgrade")
 		_squash(button)
@@ -428,13 +434,14 @@ func _refresh() -> void:
 	_refresh_timer = 0.0
 	_currency_label.text = "Stardust: %s" % _shown_currency_text()
 	var production: RefCounted = state.production_per_second()
-	_stats_label.text = "%s/s   |   Run: %s   |   Dark Matter: %d (%d to spend, +%d%% production)   |   Collapses: %d" % [
+	_stats_label.text = "%s/s   |   Run: %s   |   Dark Matter: %d (%d to spend, +%d%% production)   |   Collapses: %d   |   Played: %s" % [
 		production.to_display_string(),
 		state.run_earned.to_display_string(),
 		int(state.dark_matter),
 		int(state.available_dark_matter()),
 		int(round((state.global_multiplier() - 1.0) * 100.0)),
 		state.prestige_count,
+		_duration_text(state.play_seconds),
 	]
 
 	for def in _content["generators"]:
@@ -579,6 +586,77 @@ func _achievement_text() -> String:
 	return "\n".join(lines)
 
 
+func _duration_text(seconds: float) -> String:
+	var minutes := int(seconds / 60.0)
+	if minutes < 60:
+		return "%dm" % minutes
+	return "%dh %02dm" % [minutes / 60, minutes % 60]
+
+
+## The ending: a full-screen card over the game. "Keep playing" closes it, and
+## the game carries on as before.
+func _show_ending() -> void:
+	var overlay := ColorRect.new()
+	overlay.color = Color(0.08, 0.07, 0.14, 0.92)
+	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(overlay)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	overlay.add_child(center)
+	var box := VBoxContainer.new()
+	box.custom_minimum_size = Vector2(640, 0)
+	box.add_theme_constant_override("separation", 18)
+	center.add_child(box)
+
+	var badge := TextureRect.new()
+	badge.texture = _load_icon(UPGRADE_BADGE_DIR + "finale.png")
+	badge.custom_minimum_size = Vector2(128, 128)
+	badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	box.add_child(badge)
+
+	var title := Label.new()
+	title.text = "The Big Bang"
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 44)
+	box.add_child(title)
+
+	var story := Label.new()
+	story.text = ("Every grain of stardust you gathered falls into a single point.\n"
+		+ "For a moment there is nothing. Then there is light,\nand a new universe begins.")
+	story.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(story)
+
+	var stats := Label.new()
+	stats.text = "Time played: %s\nCollapses: %d\nStardust gathered: %s\nAchievements: %d of %d" % [
+		_duration_text(state.play_seconds),
+		state.prestige_count,
+		state.total_earned.to_display_string(),
+		state.achieved_achievements.size(),
+		_content["achievements"].size(),
+	]
+	stats.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	stats.add_theme_color_override("font_color", Color(0.98, 0.9, 0.7))
+	box.add_child(stats)
+
+	var thanks := Label.new()
+	thanks.text = "Thank you for playing."
+	thanks.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(thanks)
+
+	var keep := Button.new()
+	keep.text = "Keep playing"
+	keep.custom_minimum_size = Vector2(220, 48)
+	keep.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	keep.pressed.connect(overlay.queue_free)
+	box.add_child(keep)
+
+	overlay.modulate.a = 0.0
+	create_tween().tween_property(overlay, "modulate:a", 1.0, 1.5)
+
+
 ## Loads an icon, or the miner sprite if the file is missing (for example new content without art yet).
 func _load_icon(path: String) -> Texture2D:
 	if ResourceLoader.exists(path):
@@ -590,6 +668,10 @@ func _load_icon(path: String) -> Texture2D:
 func _upgrade_kind(def: Dictionary) -> String:
 	if def.get("type", "multiplier") == "synergy":
 		return "synergy"
+	if def.get("type", "multiplier") == "finale":
+		return "finale"
+	if not def.has("target"):
+		return "tier"
 	if def["target"] == GameState.ALL_GENERATORS:
 		return "global"
 	return "tier"

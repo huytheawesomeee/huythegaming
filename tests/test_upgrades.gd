@@ -19,8 +19,13 @@ func _content() -> Dictionary:
 				"bonus_per_source": 0.01, "requires_generator": "b", "requires_owned": 5, "requires_source_owned": 20},
 			{"id": "global_2", "name": "Global", "cost": 100, "target": "all", "multiplier": 1.5,
 				"requires_types_owned": 2},
+			{"id": "finale", "name": "Finale", "type": "finale", "cost": 1000,
+				"requires_generator": "c", "requires_owned": 2},
 		],
 		"milestones": [],
+		"achievements": [
+			{"id": "done", "name": "Done", "type": "finished", "amount": 1},
+		],
 		"config": {"prestige_threshold": 1000.0, "dark_matter_bonus": 0.25},
 	}
 
@@ -75,3 +80,41 @@ func test_buy_all_affordable_never_overspends() -> void:
 	assert_eq(state.buy_all_affordable_upgrades(), 2, "50 + 100 fit, 500 does not")
 	assert_near(state.currency.to_float(), 50.0, 0.0001, "change left")
 	assert_true(not state.is_upgrade_purchased("a_tier"), "too expensive")
+
+
+func test_finale_ends_the_game_once() -> void:
+	var state := _state()
+	state.owned["c"] = 2
+	state.currency = BigNumber.new(5000.0)
+	assert_true(state.buy_upgrade("finale"), "affordable")
+	assert_true(state.finished, "game finished")
+	assert_true(state.is_achievement_unlocked("done"), "achievement unlocked")
+	state.run_earned = BigNumber.new(1000.0)
+	state.prestige()
+	state.owned["c"] = 2
+	assert_true(state.is_upgrade_purchased("finale"), "stays bought after a collapse")
+	assert_true(not state.buyable_upgrades().has("finale"), "not offered again")
+
+
+func test_buy_all_skips_the_finale() -> void:
+	var state := _state()
+	state.owned["c"] = 2
+	state.currency = BigNumber.new(1e6)
+	state.buy_all_affordable_upgrades()
+	assert_true(not state.finished, "the ending needs its own click")
+
+
+func test_finale_does_not_change_production() -> void:
+	var state := _state()
+	state.owned["c"] = 2
+	state.currency = BigNumber.new(5000.0)
+	var before: float = state.production_per_second().to_float()
+	state.buy_upgrade("finale")
+	assert_near(state.production_per_second().to_float(), before, 0.0001, "no multiplier")
+
+
+func test_play_time_counts_only_advance() -> void:
+	var state := _state()
+	state.advance(2.5)
+	state.apply_offline_progress(3600.0)
+	assert_near(state.play_seconds, 2.5, 0.0001, "offline time not counted")

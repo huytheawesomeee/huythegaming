@@ -4,7 +4,7 @@ A 2D cosmic incremental game for Steam, made in Godot 4.4.1. Full plan: [docs/PL
 
 ## Status
 
-- **Done:** project setup and tests, core loop, progression (generators, upgrades, milestones, collapse), watercolor art and feedback effects, buy x1/x10/Max, achievements, Dark Matter perks.
+- **Done:** project setup and tests, core loop, progression (generators, upgrades, milestones, collapse), watercolor art and feedback effects, buy x1/x10/Max, achievements, Dark Matter perks, tiered upgrades, per-generator art, the Big Bang ending.
 - **Next:** Steam integration (`steam/` is empty).
 
 ## Run the game
@@ -42,7 +42,7 @@ Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `P
 - **Balance or content:** edit `data/*.json`. No code change needed.
 - **Windows build:** install the Godot 4.4.1 export templates, then run `godot --headless --path . --export-release "Windows Desktop" build/windows/CosmicIncremental.exe`. The result is one `.exe`, unsigned, so Windows SmartScreen warns on first run.
 - **Art or sound:** edit the generator script and re-run it. For final art, replace the files with the same names.
-- **Balance report:** `python3 scripts/balance_sim.py --runs 8 > docs/balance.md` (`--no-perks` to compare). Update `docs/balance_notes.md` if the findings change.
+- **Balance report:** `python3 scripts/balance_sim.py > docs/balance.md` simulates up to the Big Bang (`--no-perks` to compare, `--runs N` to stop early). Update `docs/balance_notes.md` if the findings change.
 - **New test:** create `tests/test_<name>.gd` extending `res://tests/test_case.gd`. Add methods named `test_*` that use `assert_true`, `assert_eq` or `assert_near`.
 
 ## Game rules
@@ -54,6 +54,7 @@ Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `P
 - **Collapse:** when a run has earned enough stardust (400M, x1.8 after each collapse), you gain Dark Matter = floor(√(run ÷ threshold)). Each Dark Matter adds +25% production. Generators and upgrades reset. Milestones, perks and achievements are kept.
 - **Perks:** spend Dark Matter in the Dark Matter tab on one-time perks (`data/perks.json`). Spending does not lower the production bonus.
 - Achievements (`data/achievements.json`) are in-game only and give no bonus. Their ids are meant to become the Steam API names.
+- **Ending:** The Big Bang is a final upgrade (needs Quasar Wells). Buying it shows the ending screen; "Keep playing" carries on. `docs/balance.md` shows when the model reaches it.
 - Offline progress is added on return, capped at 8 hours. Autosave runs every 30 s and on quit.
 
 ## License

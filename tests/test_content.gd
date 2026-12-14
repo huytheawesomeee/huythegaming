@@ -50,22 +50,27 @@ func test_upgrade_targets_and_requirements_exist() -> void:
 	var ids := _ids(_content["upgrades"])
 	for id in ids:
 		assert_eq(ids.count(id), 1, "unique upgrade id %s" % id)
+	var types := ["multiplier", "synergy", "finale"]
 	for def in _content["upgrades"]:
-		var target: String = def["target"]
-		assert_true(target == "all" or _has_generator(target), "%s target exists" % def["id"])
+		var kind: String = def.get("type", "multiplier")
+		assert_true(types.has(kind), "%s has a known type" % def["id"])
 		assert_true(float(def["cost"]) > 0.0, "%s cost > 0" % def["id"])
 		if def.has("requires_generator"):
 			assert_true(_has_generator(def["requires_generator"]), "%s requirement exists" % def["id"])
 			assert_true(int(def["requires_owned"]) > 0, "%s requirement count > 0" % def["id"])
-		if def.get("type", "multiplier") == "synergy":
+		if kind == "finale":
+			continue
+		var target: String = def["target"]
+		assert_true(target == "all" or _has_generator(target), "%s target exists" % def["id"])
+		if kind == "synergy":
 			assert_true(_has_generator(def["source"]), "%s source exists" % def["id"])
 			assert_true(def["source"] != target, "%s source differs from target" % def["id"])
 			assert_true(float(def["bonus_per_source"]) > 0.0, "%s bonus > 0" % def["id"])
 		else:
 			assert_true(float(def["multiplier"]) > 1.0, "%s multiplier > 1" % def["id"])
 		if def.has("requires_types_owned"):
-			var types := int(def["requires_types_owned"])
-			assert_true(types >= 1 and types <= _content["generators"].size(), "%s types requirement reachable" % def["id"])
+			var kinds := int(def["requires_types_owned"])
+			assert_true(kinds >= 1 and kinds <= _content["generators"].size(), "%s types requirement reachable" % def["id"])
 
 
 func test_milestones_reference_real_generators() -> void:
@@ -94,7 +99,7 @@ func test_starting_stardust_buys_first_generator() -> void:
 
 func test_achievements_are_valid_and_reachable() -> void:
 	var ids := _ids(_content["achievements"])
-	var types := ["total_earned", "owned", "upgrades_bought", "milestones", "collapses", "dark_matter"]
+	var types := ["total_earned", "owned", "upgrades_bought", "milestones", "collapses", "dark_matter", "finished"]
 	for def in _content["achievements"]:
 		var id: String = def["id"]
 		assert_eq(ids.count(id), 1, "unique achievement id %s" % id)
@@ -138,6 +143,18 @@ func test_tier_costs_rise_within_each_generator() -> void:
 
 
 func test_every_upgrade_achievement_matches_upgrade_count() -> void:
+	var count := 0
+	for def in _content["upgrades"]:
+		if def.get("type", "multiplier") != "finale":
+			count += 1
 	for def in _content["achievements"]:
 		if def["id"] == "upgrades_all":
-			assert_eq(int(def["amount"]), _content["upgrades"].size(), "upgrades_all needs every upgrade")
+			assert_eq(int(def["amount"]), count, "upgrades_all needs every upgrade except the finale")
+
+
+func test_exactly_one_finale() -> void:
+	var finales := 0
+	for def in _content["upgrades"]:
+		if def.get("type", "multiplier") == "finale":
+			finales += 1
+	assert_eq(finales, 1, "one Big Bang")

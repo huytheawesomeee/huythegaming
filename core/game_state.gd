@@ -40,6 +40,10 @@ var purchased_upgrades: Array = []
 var achieved_milestones: Array = []
 ## Perk ids bought with Dark Matter. Permanent across prestige.
 var purchased_perks: Array = []
+## True once The Big Bang (the "finale" upgrade) is bought. Permanent.
+var finished := false
+## Seconds the game has been open and running. Offline time is not counted.
+var play_seconds := 0.0
 ## Achievement ids unlocked. Permanent. Ids double as future Steam API names.
 var achieved_achievements: Array = []
 
@@ -186,7 +190,14 @@ func upgrade_cost(upgrade_id: String) -> RefCounted:
 
 
 func is_upgrade_purchased(upgrade_id: String) -> bool:
-	return purchased_upgrades.has(upgrade_id)
+	if purchased_upgrades.has(upgrade_id):
+		return true
+	# The finale stays bought after a collapse, so the ending only happens once.
+	return finished and is_finale(upgrade_id)
+
+
+func is_finale(upgrade_id: String) -> bool:
+	return upgrade_def(upgrade_id).get("type", "") == "finale"
 
 
 ## True when every prerequisite of the upgrade is met:
@@ -227,10 +238,11 @@ func buyable_upgrades() -> Array:
 
 
 ## Buys every affordable upgrade, cheapest first. Returns how many were bought.
+## Never buys the finale: ending the game should be a deliberate click.
 func buy_all_affordable_upgrades() -> int:
 	var bought := 0
 	for id in buyable_upgrades():
-		if buy_upgrade(id):
+		if not is_finale(id) and buy_upgrade(id):
 			bought += 1
 	return bought
 
@@ -248,6 +260,8 @@ func buy_upgrade(upgrade_id: String) -> bool:
 		return false
 	currency = currency.sub(upgrade_cost(upgrade_id))
 	purchased_upgrades.append(upgrade_id)
+	if is_finale(upgrade_id):
+		finished = true
 	check_achievements()
 	return true
 
@@ -290,7 +304,13 @@ func achievement_progress(def: Dictionary) -> float:
 		"owned":
 			return float(owned_count(def["generator"]))
 		"upgrades_bought":
-			return float(purchased_upgrades.size())
+			var count := 0
+			for id in purchased_upgrades:
+				if not is_finale(id):
+					count += 1
+			return float(count)
+		"finished":
+			return 1.0 if finished else 0.0
 		"milestones":
 			return float(achieved_milestones.size())
 		"collapses":
@@ -333,7 +353,8 @@ func generator_multiplier(generator_id: String) -> float:
 	for def in upgrades:
 		if not is_upgrade_purchased(def["id"]):
 			continue
-		if def["target"] != generator_id and def["target"] != ALL_GENERATORS:
+		var target: String = def.get("target", "")
+		if target != generator_id and target != ALL_GENERATORS:
 			continue
 		if def.get("type", "multiplier") == "synergy":
 			factor *= 1.0 + float(def["bonus_per_source"]) * owned_count(def["source"])
@@ -368,6 +389,7 @@ func production_per_second() -> RefCounted:
 
 ## Advances the simulation by real seconds, in whole ticks.
 func advance(seconds: float) -> void:
+	play_seconds += maxf(seconds, 0.0)
 	_tick_accumulator += seconds
 	# Production cannot change inside advance(), so every whole tick is earned in
 	# one step. This keeps a long frame (minimized window, debugger pause) from

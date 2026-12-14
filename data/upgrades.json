@@ -62,5 +62,6 @@
 	{"id": "galactic_harmony", "name": "Galactic Harmony", "description": "Every generator produces 50% more.", "type": "multiplier", "cost": 2000000.0, "target": "all", "multiplier": 1.5, "requires_types_owned": 3},
 	{"id": "dark_flow", "name": "Dark Flow", "description": "Every generator produces 50% more.", "type": "multiplier", "cost": 400000000.0, "target": "all", "multiplier": 1.5, "requires_types_owned": 5},
 	{"id": "cosmic_web", "name": "Cosmic Web", "description": "Every generator produces 50% more.", "type": "multiplier", "cost": 60000000000.0, "target": "all", "multiplier": 1.5, "requires_types_owned": 7},
-	{"id": "unified_field", "name": "Unified Field", "description": "Every generator produces 50% more.", "type": "multiplier", "cost": 8000000000000.0, "target": "all", "multiplier": 1.5, "requires_types_owned": 9}
+	{"id": "unified_field", "name": "Unified Field", "description": "Every generator produces 50% more.", "type": "multiplier", "cost": 8000000000000.0, "target": "all", "multiplier": 1.5, "requires_types_owned": 9},
+	{"id": "big_bang", "name": "The Big Bang", "description": "Pour everything into one point and start a new universe. Ends the game; you can keep playing after.", "type": "finale", "cost": 5000000000000.0, "requires_generator": "quasar_well", "requires_owned": 5}
 ]

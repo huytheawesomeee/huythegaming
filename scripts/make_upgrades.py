@@ -11,6 +11,8 @@ Three kinds of upgrade:
 - synergy: one generator gets +SYNERGY_BONUS per generator of the one before it.
 - global: x GLOBAL_MULTIPLIER to every generator, unlocked by owning
   GLOBAL_TYPES different generator types.
+- finale: The Big Bang, which ends the game. Placed by the balance simulator
+  at about 4 hours (see docs/balance_notes.md).
 """
 
 import json
@@ -27,6 +29,15 @@ SYNERGY_COST_FACTOR = 10.0
 GLOBAL_TYPES = [1, 3, 5, 7, 9]
 GLOBAL_COST_FACTOR = 1000.0
 GLOBAL_MULTIPLIER = 1.5
+FINALE = {
+    "id": "big_bang",
+    "name": "The Big Bang",
+    "description": "Pour everything into one point and start a new universe. Ends the game; you can keep playing after.",
+    "type": "finale",
+    "cost": 5e12,
+    "requires_generator": "quasar_well",
+    "requires_owned": 5,
+}
 
 # Tier names per generator. The first id and name of each are kept from the
 # original upgrades, so existing saves keep them.
@@ -115,6 +126,8 @@ def main():
             "multiplier": GLOBAL_MULTIPLIER,
             "requires_types_owned": types,
         })
+
+    upgrades.append(FINALE)
 
     lines = ",\n".join("\t" + json.dumps(u) for u in upgrades)
     (DATA / "upgrades.json").write_text("[\n" + lines + "\n]\n", encoding="utf-8")

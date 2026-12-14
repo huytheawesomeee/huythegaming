@@ -10,11 +10,14 @@ Strategy: at each step, save up for whichever purchase has the lowest
 cost per extra stardust per second (generators, upgrades, and the value of
 milestones). Buy it as soon as it is affordable. Collapse as soon as
 prestige is available. After each collapse, buy the cheapest affordable
-Dark Matter perks (offline perks have no effect here).
+Dark Matter perks (offline perks have no effect here). Once The Big Bang (the
+finale) is unlocked, stop buying and collapsing and save for it; buying it
+ends the simulation.
 
 Usage:
     python3 scripts/balance_sim.py                 # report to stdout
-    python3 scripts/balance_sim.py --runs 6 --dt 0.5
+    python3 scripts/balance_sim.py --runs 6 --dt 0.5   # stop after 6 runs
+    python3 scripts/balance_sim.py --runs 0            # run until The Big Bang
 """
 
 import argparse
@@ -35,6 +38,10 @@ def load(name):
 class Sim:
     def __init__(self, generators, upgrades, milestones, threshold, dm_bonus, starting_stardust, growth,
                  perks=()):
+        self.finale = next((u for u in upgrades if u.get("type") == "finale"), None)
+        upgrades = [u for u in upgrades if u.get("type") != "finale"]
+        self.finished_at = None
+        self.total_time = 0.0
         self.perks = sorted(perks, key=lambda p: p["cost"])
         self.bought_perks = set()
         self.dm_spent = 0.0
@@ -188,6 +195,15 @@ class Sim:
             self.currency += gained
             self.run_earned += gained
             self.t += dt
+            f = self.finale
+            if f and self.upgrade_unlocked(f):
+                # Once the ending is in reach, save for it instead of buying or collapsing.
+                if self.currency >= self.upgrade_cost(f):
+                    self.currency -= self.upgrade_cost(f)
+                    self.finished_at = self.total_time + self.t
+                    self.events.append((self.t, "THE BIG BANG"))
+                    break
+                continue
             self.buy_best()
             gain = self.prestige_gain()
             if gain >= 1:
@@ -206,6 +222,12 @@ class Sim:
         }
         if run_index == 1:
             self.first_run_events = list(self.events)
+        self.total_time += self.t
+        summary["finished"] = self.finished_at is not None
+        if summary["finished"]:
+            summary["dark_matter_gained"] = 0
+            self.run_log.append(summary)
+            return summary
         self.dark_matter += gain
         self.collapses += 1
         self.buy_perks()
@@ -228,7 +250,8 @@ def fmt_num(x):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--runs", type=int, default=6)
+    parser.add_argument("--runs", type=int, default=0,
+                        help="runs to simulate; 0 means until The Big Bang (at most 60)")
     parser.add_argument("--dt", type=float, default=0.5)
     parser.add_argument("--timeline", type=int, default=40,
                         help="number of purchases to list for the first run")
@@ -261,11 +284,20 @@ def main():
     print()
     print("| Run | Length | Dark Matter gained | Total DM after | Perks owned during run | Generators bought | Upgrades | Milestones | Production/s at end |")
     print("|---|---|---|---|---|---|---|---|---|")
-    for i in range(1, args.runs + 1):
+    limit = args.runs if args.runs > 0 else 60
+    for i in range(1, limit + 1):
         s = sim.run(args.dt, i)
         print(f"| {s['run']} | {fmt_time(s['minutes'] * 60)} | {s['dark_matter_gained']} | "
               f"{sim.dark_matter:.0f} | {s['perks']} | {s['generators_bought']} | {s['upgrades_bought']} | "
               f"{s['milestones']} | {fmt_num(s['pps_at_end'])} |")
+        if s["finished"]:
+            break
+
+    print()
+    if sim.finished_at is not None:
+        print(f"**Time to The Big Bang: {fmt_time(sim.finished_at)}** (run {len(sim.run_log)}).")
+    else:
+        print(f"The Big Bang was not reached in {len(sim.run_log)} runs ({fmt_time(sim.total_time)}).")
 
     print()
     print("## First run purchase timeline")
