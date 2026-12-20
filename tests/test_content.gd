@@ -36,6 +36,7 @@ func test_generator_ids_are_unique_and_values_valid() -> void:
 		assert_true(float(def["base_cost"]) > 0.0, "%s base_cost > 0" % def["id"])
 		assert_true(float(def["base_production"]) > 0.0, "%s base_production > 0" % def["id"])
 		assert_true(float(def["cost_growth"]) > 1.0, "%s cost_growth > 1" % def["id"])
+		assert_true(str(def.get("description", "")) != "", "%s has a description" % def["id"])
 
 
 func test_generator_costs_increase_down_the_list() -> void:

@@ -20,7 +20,7 @@ const SFX_FILES := {
 	"collapse": "res://audio/collapse.wav",
 }
 const GENERATOR_ICON_DIR := "res://art/sprites/generators/"
-const FALLBACK_ICON := "res://art/sprites/miner.png"
+const FALLBACK_ICON := "res://art/sprites/generators/asteroid_miner.png"
 const UPGRADE_BADGE_DIR := "res://art/sprites/upgrades/"
 ## The panels and buttons refresh this often. The stardust count-up runs every frame.
 const REFRESH_INTERVAL := 0.1
@@ -214,9 +214,18 @@ func _build_generator_rows() -> void:
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(icon)
 
+		var text_box := VBoxContainer.new()
+		text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text_box.add_theme_constant_override("separation", 0)
+		row.add_child(text_box)
 		var label := Label.new()
-		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(label)
+		text_box.add_child(label)
+		var description := Label.new()
+		description.text = def.get("description", "")
+		description.add_theme_font_size_override("font_size", 13)
+		description.add_theme_color_override("font_color", Color(0.66, 0.62, 0.76))
+		text_box.add_child(description)
+		row.tooltip_text = def.get("description", "")
 
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(260, 44)
@@ -470,13 +479,16 @@ func _update_production_pulses(delta: float) -> void:
 		if _row_timers[id] >= 1.0:
 			_row_timers[id] -= 1.0
 			_pulse_icon(_generator_rows[id]["icon"])
+			_cosmos.send_stardust(id)
 
-	if state.production_per_second().is_zero():
+	var per_second: RefCounted = state.production_per_second()
+	if per_second.is_zero():
 		return
 	_cosmos_timer += delta
 	if _cosmos_timer >= 1.0:
 		_cosmos_timer -= 1.0
 		_cosmos.pulse(0.5)
+		_cosmos.show_gain("+%s" % per_second.to_display_string())
 
 
 func _pulse_icon(icon: TextureRect) -> void:
@@ -522,6 +534,11 @@ func _refresh() -> void:
 	_refresh_timer = 0.0
 	_currency_label.text = "Stardust: %s" % _shown_currency_text()
 	var production: RefCounted = state.production_per_second()
+	var orbit_icons := {}
+	for def in _content["generators"]:
+		if state.owned_count(def["id"]) > 0:
+			orbit_icons[def["id"]] = _generator_rows[def["id"]]["icon"].texture
+	_cosmos.set_generators(orbit_icons)
 	_stats_label.text = "%s/s   |   Run: %s   |   Dark Matter: %d (%d to spend, +%d%% production)   |   Collapses: %d   |   Played: %s" % [
 		production.to_display_string(),
 		state.run_earned.to_display_string(),

@@ -1,15 +1,20 @@
 extends Control
-## The animated scene at the top of the game: a painted planet that breathes and
-## sways, a twinkling star, a slowly turning asteroid, and a sparkle burst that
-## fires on each production pulse. Animations are Tweens and one CPU particle
-## emitter, so they stay cheap.
+## The animated scene at the top of the game: a painted planet and one icon for each kind of generator you own, circling the planet. Each
+## generator sends a stardust dot into the planet when it produces, and the planet
+## shows the stardust earned each second. Animations are Tweens, one CPU particle
+## emitter and plain maths in _process, so they stay cheap.
 
+const FloatingText = preload("res://scenes/floating_text.gd")
 const PARTICLE_CAP := 14
+const ORBIT_ICON := 56.0
+const DOT_SIZE := 16.0
 
 var _planet: TextureRect
-var _star: TextureRect
-var _asteroid: TextureRect
 var _sparkles: CPUParticles2D
+var _star_texture: Texture2D
+## id -> TextureRect, in the order the generators were added.
+var _orbiters := {}
+var _time := 0.0
 
 
 func _ready() -> void:
@@ -18,14 +23,15 @@ func _ready() -> void:
 
 	var background := TextureRect.new()
 	background.texture = load("res://art/sprites/background.png")
-	background.stretch_mode = TextureRect.STRETCH_SCALE
+	background.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	background.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	background.z_index = -10
 	add_child(background)
 
-	_asteroid = _sprite("res://art/sprites/asteroid.png", 52)
-	_star = _sprite("res://art/sprites/star.png", 60)
-	_planet = _sprite("res://art/sprites/planet.png", 170)
+	_star_texture = load("res://art/sprites/star.png")
+	_planet = _sprite("res://art/sprites/planet.png", 150)
 
 	_sparkles = CPUParticles2D.new()
 	_sparkles.emitting = false
@@ -49,11 +55,16 @@ func _ready() -> void:
 
 
 func _sprite(path: String, side: float) -> TextureRect:
+	return _texture_rect(load(path), side)
+
+
+func _texture_rect(texture: Texture2D, side: float) -> TextureRect:
 	var node := TextureRect.new()
-	node.texture = load(path)
+	node.texture = texture
+	# Expand mode first: otherwise the texture's own size is the minimum and wins.
+	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	node.custom_minimum_size = Vector2(side, side)
 	node.size = Vector2(side, side)
-	node.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	node.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	node.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(node)
@@ -65,9 +76,7 @@ func _layout() -> void:
 		return
 	var w := size.x
 	var h := size.y
-	_place(_planet, Vector2(w * 0.38, h * 0.52))
-	_place(_star, Vector2(w * 0.82, h * 0.24))
-	_place(_asteroid, Vector2(w * 0.8, h * 0.74))
+	_place(_planet, Vector2(w * 0.5, h * 0.5))
 	_sparkles.position = _planet.position + _planet.size / 2.0
 
 
@@ -86,15 +95,6 @@ func _start_idle_animations() -> void:
 	sway.tween_property(_planet, "rotation", 0.04, 4.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	sway.tween_property(_planet, "rotation", -0.04, 4.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
-	# Star: twinkle.
-	var twinkle := create_tween().set_loops()
-	twinkle.tween_property(_star, "modulate:a", 0.45, 1.3).set_trans(Tween.TRANS_SINE)
-	twinkle.tween_property(_star, "modulate:a", 1.0, 1.3).set_trans(Tween.TRANS_SINE)
-
-	# Asteroid: slow turn.
-	var turn := create_tween().set_loops()
-	turn.tween_property(_asteroid, "rotation", TAU, 40.0).from(0.0)
-
 
 ## Brightens the planet and fires a sparkle burst. Called on each production pulse.
 func pulse(strength: float = 1.0) -> void:
@@ -104,3 +104,65 @@ func pulse(strength: float = 1.0) -> void:
 	var flash := create_tween()
 	flash.tween_property(_planet, "modulate", Color(1.25, 1.2, 1.1), 0.08)
 	flash.tween_property(_planet, "modulate", Color.WHITE, 0.4).set_trans(Tween.TRANS_SINE)
+
+
+## Shows one orbiting icon for each generator id in icons (id -> Texture2D).
+## Ids already shown keep their orbit; ids no longer owned (after a collapse) go.
+func set_generators(icons: Dictionary) -> void:
+	for id in _orbiters.keys():
+		if not icons.has(id):
+			_orbiters[id].queue_free()
+			_orbiters.erase(id)
+	for id in icons:
+		if _orbiters.has(id):
+			continue
+		var icon := _texture_rect(icons[id], ORBIT_ICON)
+		icon.pivot_offset = icon.size / 2.0
+		_orbiters[id] = icon
+	_process(0.0)
+
+
+## Sends a stardust dot from that generator's icon into the planet.
+func send_stardust(id: String) -> void:
+	if not _orbiters.has(id):
+		return
+	var from: Vector2 = _orbiters[id].position + _orbiters[id].size / 2.0
+	var dot := _texture_rect(_star_texture, DOT_SIZE)
+	dot.modulate = Color(1.0, 0.9, 0.5)
+	dot.z_index = 2
+	dot.position = from - dot.size / 2.0
+	var target := _planet_center() - dot.size / 2.0
+	var tween := create_tween()
+	tween.tween_property(dot, "position", target, 0.55).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.parallel().tween_property(dot, "scale", Vector2(0.4, 0.4), 0.55)
+	tween.finished.connect(dot.queue_free)
+	var bump := create_tween()
+	bump.tween_property(_orbiters[id], "scale", Vector2(1.25, 1.25), 0.08)
+	bump.tween_property(_orbiters[id], "scale", Vector2.ONE, 0.25)
+
+
+## Shows "+amount" rising from the top of the planet.
+func show_gain(text: String) -> void:
+	var label: Label = FloatingText.new()
+	label.z_index = 3
+	add_child(label)
+	label.show_message(text, _planet_center() - Vector2(0, _planet.size.y * 0.15), Color(0.95, 0.75, 0.3))
+
+
+func _planet_center() -> Vector2:
+	return _planet.position + _planet.size / 2.0
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	var center := _planet_center()
+	var i := 0
+	for id in _orbiters:
+		# Tilted ellipses: inner orbits are faster. Icons behind the planet draw under it.
+		var rx := 105.0 + 28.0 * i
+		var ry := 34.0 + 6.0 * i
+		var angle := _time * 0.6 / (1.0 + i * 0.35) + i * 2.4
+		var icon: TextureRect = _orbiters[id]
+		icon.position = center + Vector2(cos(angle) * rx, sin(angle) * ry) - icon.size / 2.0
+		icon.z_index = 1 if sin(angle) > 0.0 else -1
+		i += 1
