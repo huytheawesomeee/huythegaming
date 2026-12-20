@@ -56,6 +56,7 @@ func test_round_trip_preserves_full_state() -> void:
 	state.dark_matter_spent = 1.0
 	state.play_seconds = 4321.0
 	state.finished = true
+	state.guide_step = 3
 
 	assert_eq(SaveSystem.save_game(state, 1000.0, TEST_PATH), true, "save succeeds")
 	var loaded := SaveSystem.load_game(TEST_PATH, _content())
@@ -74,6 +75,7 @@ func test_round_trip_preserves_full_state() -> void:
 	assert_eq(copy.purchased_perks, ["stellar_seed"], "perks")
 	assert_near(copy.play_seconds, 4321.0, 0.001, "play time")
 	assert_eq(copy.finished, true, "finished")
+	assert_eq(copy.guide_step, 3, "guide step")
 	assert_near(copy.available_dark_matter(), 2.0, 0.0001, "spent dark matter")
 	assert_near(float(loaded["saved_at"]), 1000.0, 0.001, "saved_at")
 	_cleanup()
@@ -155,6 +157,7 @@ func test_migrates_version_two_save() -> void:
 	assert_eq(copy.achieved_achievements, [], "starts with none")
 	assert_eq(copy.purchased_perks, [], "no perks yet")
 	assert_eq(copy.finished, false, "not finished")
+	assert_eq(copy.guide_step, 0, "guide starts at the beginning")
 	assert_near(copy.play_seconds, 0.0, 0.0001, "no play time recorded")
 	assert_near(copy.available_dark_matter(), 2.0, 0.0001, "all dark matter available")
 	assert_near(copy.dark_matter, 2.0, 0.0001, "dark matter kept")
@@ -165,7 +168,7 @@ func test_migrates_version_two_save() -> void:
 
 func test_unknown_content_ids_are_dropped_on_load() -> void:
 	_write_raw(JSON.stringify({
-		"version": 5,
+		"version": 6,
 		"saved_at": 1.0,
 		"currency": {"m": 1.0, "e": 0},
 		"total_earned": {"m": 1.0, "e": 0},
@@ -179,6 +182,7 @@ func test_unknown_content_ids_are_dropped_on_load() -> void:
 		"purchased_perks": ["removed_perk"],
 		"play_seconds": 0.0,
 		"finished": false,
+		"guide_step": 0,
 	}))
 	var copy: RefCounted = SaveSystem.load_game(TEST_PATH, _content())["state"]
 	assert_eq(copy.purchased_upgrades, ["sharper_drills"], "only known upgrades kept")

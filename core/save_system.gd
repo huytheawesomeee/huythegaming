@@ -9,17 +9,18 @@ extends RefCounted
 ##   3: adds achieved_achievements
 ##   4: adds purchased_perks (Dark Matter spent is worked out from their costs)
 ##   5: adds play_seconds, finished
+##   6: adds guide_step
 
 const BigNumber = preload("res://core/big_number.gd")
 const GameState = preload("res://core/game_state.gd")
 
-const SAVE_VERSION := 5
+const SAVE_VERSION := 6
 const DEFAULT_PATH := "user://save.json"
 
 const _REQUIRED_KEYS := [
 	"currency", "total_earned", "run_earned", "dark_matter", "prestige_count",
 	"owned", "purchased_upgrades", "achieved_milestones", "achieved_achievements",
-	"purchased_perks", "play_seconds", "finished", "saved_at",
+	"purchased_perks", "play_seconds", "finished", "guide_step", "saved_at",
 ]
 
 
@@ -40,6 +41,7 @@ static func to_dict(state, saved_at: float) -> Dictionary:
 		"purchased_perks": state.purchased_perks.duplicate(),
 		"play_seconds": state.play_seconds,
 		"finished": state.finished,
+		"guide_step": state.guide_step,
 	}
 
 
@@ -86,6 +88,7 @@ static func load_game(path: String, content: Dictionary) -> Dictionary:
 	state.purchased_perks = _known_ids(data["purchased_perks"], state.perks)
 	state.play_seconds = float(data["play_seconds"])
 	state.finished = bool(data["finished"])
+	state.guide_step = int(data["guide_step"])
 	# Spending is recomputed from current perk costs, so a removed perk is refunded.
 	var spent := 0.0
 	for id in state.purchased_perks:
@@ -111,6 +114,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 			data = _migrate_3_to_4(data)
 		elif version == 4:
 			data = _migrate_4_to_5(data)
+		elif version == 5:
+			data = _migrate_5_to_6(data)
 		else:
 			return {}
 		if data.is_empty():
@@ -165,6 +170,13 @@ static func _migrate_4_to_5(data: Dictionary) -> Dictionary:
 	data["play_seconds"] = 0.0
 	data["finished"] = false
 	data["version"] = 5
+	return data
+
+
+static func _migrate_5_to_6(data: Dictionary) -> Dictionary:
+	# Steps the player has already done are skipped by the first advance_guide().
+	data["guide_step"] = 0
+	data["version"] = 6
 	return data
 
 

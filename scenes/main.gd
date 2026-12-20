@@ -8,6 +8,7 @@ const SaveSystem = preload("res://core/save_system.gd")
 const Content = preload("res://core/content.gd")
 const BigNumber = preload("res://core/big_number.gd")
 const FloatingText = preload("res://scenes/floating_text.gd")
+const Guide = preload("res://core/guide.gd")
 
 const SAVE_PATH := "user://save.json"
 const AUTOSAVE_INTERVAL := 30.0
@@ -25,6 +26,19 @@ const UPGRADE_BADGE_DIR := "res://art/sprites/upgrades/"
 const REFRESH_INTERVAL := 0.1
 ## Locked upgrades shown after the buyable ones, as a preview of what comes next.
 const LOCKED_PREVIEW := 3
+const HOW_TO_PLAY := """Generators make stardust every second. Buy them with stardust; each one costs a bit more than the last. The Buy toggle buys 1, 10, or as many as you can afford (Max).
+
+Upgrades (Upgrades tab) multiply what generators make. New ones unlock as you own more generators.
+
+Milestones: owning 25 of a generator doubles it for good.
+
+Collapse: when a run has earned enough stardust, the Collapse button lights up. Pressing it resets your generators and upgrades, and gives Dark Matter. Each Dark Matter adds +25% to all production, forever, so the next run goes faster.
+
+Perks (Dark Matter tab) cost Dark Matter but never lower its bonus.
+
+Goal: own 5 Quasar Wells, then buy The Big Bang to see the ending. You can keep playing after.
+
+The game saves every 30 seconds and when you quit, and keeps earning (up to 8 hours) while it is closed."""
 ## Buy amounts for the toggle. 0 means "as many as you can afford".
 const BUY_MODES := [1, 10, 0]
 
@@ -48,6 +62,11 @@ var _show_bought := false
 ## Visible upgrade ids in display order, so the list is only reordered when it changes.
 var _shown_upgrades: Array = []
 var _refresh_timer := 0.0
+var _guide_label: Label
+var _guide_banner: Control
+## The control the current guide step points at, glowing until the step changes.
+var _guide_target: CanvasItem
+var _guide_tween: Tween
 ## Perk id -> Button
 var _perk_buttons: Dictionary = {}
 var _perk_balance_label: Label
@@ -111,6 +130,7 @@ func _ready() -> void:
 
 	_prestige_button.pressed.connect(_on_prestige_pressed)
 	_reset_button.pressed.connect(_reset_dialog.popup_centered)
+	_build_guide()
 	_refresh()
 
 
@@ -246,6 +266,74 @@ func _build_perk_buttons() -> void:
 		button.pressed.connect(_on_buy_perk_pressed.bind(id))
 		_perk_list.add_child(button)
 		_perk_buttons[id] = button
+
+
+## The hint banner under the stats line, and a "How to play" button by Reset.
+func _build_guide() -> void:
+	var panel := PanelContainer.new()
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	panel.add_child(row)
+	_guide_label = Label.new()
+	_guide_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_guide_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.6))
+	row.add_child(_guide_label)
+	var hide := Button.new()
+	hide.text = "Hide guide"
+	hide.flat = true
+	hide.pressed.connect(func() -> void:
+		state.hide_guide()
+		_refresh())
+	row.add_child(hide)
+	_stats_label.add_sibling(panel)
+	_guide_banner = panel
+
+	var rules := AcceptDialog.new()
+	rules.title = "How to play"
+	rules.dialog_text = HOW_TO_PLAY
+	add_child(rules)
+	var help := Button.new()
+	help.text = "How to play"
+	help.pressed.connect(rules.popup_centered)
+	_reset_button.add_sibling(help)
+	_reset_button.get_parent().move_child(help, _reset_button.get_index())
+
+
+func _refresh_guide() -> void:
+	var text := Guide.current_text(state)
+	_guide_banner.visible = not text.is_empty()
+	_guide_label.text = "Next: " + text
+	var target := _guide_target_for(Guide.current_id(state))
+	if target == _guide_target:
+		return
+	if _guide_tween != null:
+		_guide_tween.kill()
+	if _guide_target != null and is_instance_valid(_guide_target):
+		_guide_target.modulate = Color.WHITE
+	_guide_target = target
+	if target != null:
+		# Its own tween, not _replace_tween(): a squash on the same button must not stop the glow.
+		_guide_tween = create_tween().set_loops()
+		var glow := _guide_tween
+		glow.tween_property(target, "modulate", Color(1.5, 1.35, 0.8), 0.6).set_trans(Tween.TRANS_SINE)
+		glow.tween_property(target, "modulate", Color.WHITE, 0.6).set_trans(Tween.TRANS_SINE)
+
+
+## The control a guide step points at. A step in another tab points at the tabs until that tab is open.
+func _guide_target_for(step_id: String) -> CanvasItem:
+	match step_id:
+		"buy_miner", "ten_miners":
+			return _generator_rows["asteroid_miner"]["button"]
+		"first_upgrade":
+			return _upgrade_buttons["sharper_drills"] if _tabs.current_tab == 0 else _tabs
+		"probe":
+			return _generator_rows["orbital_probe"]["button"]
+		"collapse":
+			return _prestige_button
+		"perk":
+			return _perk_list if _tabs.current_tab == _perk_list.get_parent().get_index() else _tabs
+	return null
 
 
 # --- Actions ----------------------------------------------------------------
@@ -472,6 +560,7 @@ func _refresh() -> void:
 		state.next_dark_matter_target().to_display_string(),
 	]
 	_prestige_button.disabled = not state.can_prestige()
+	_refresh_guide()
 
 
 ## Shows buyable upgrades cheapest first, then a few locked ones as a preview.

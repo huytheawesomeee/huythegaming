@@ -14,6 +14,7 @@ extends RefCounted
 ## production. What can still be spent is dark_matter - dark_matter_spent.
 
 const BigNumber = preload("res://core/big_number.gd")
+const Guide = preload("res://core/guide.gd")
 
 const TICK_SECONDS := 0.1
 ## Offline progress is capped so a long absence does not trivialise the game.
@@ -44,6 +45,8 @@ var purchased_perks: Array = []
 var finished := false
 ## Seconds the game has been open and running. Offline time is not counted.
 var play_seconds := 0.0
+## Index into Guide.STEPS. Only moves forward; past the end means finished or hidden.
+var guide_step := 0
 ## Achievement ids unlocked. Permanent. Ids double as future Steam API names.
 var achieved_achievements: Array = []
 
@@ -335,6 +338,18 @@ func check_achievements() -> void:
 		if reached:
 			achieved_achievements.append(id)
 			_new_achievements.append(id)
+	advance_guide()
+
+
+## Moves past every guide step already done. Checked with achievements, so it
+## runs after purchases, collapses, perks, advance() and loading.
+func advance_guide() -> void:
+	while guide_step < Guide.STEPS.size() and Guide.is_done(self, Guide.STEPS[guide_step]["id"]):
+		guide_step += 1
+
+
+func hide_guide() -> void:
+	guide_step = Guide.STEPS.size()
 
 
 ## Returns and clears the achievements unlocked since the last call.
@@ -490,6 +505,7 @@ func buy_perk(perk_id: String) -> bool:
 	# A head start bought mid-run applies at once, not only from the next run.
 	if def["effect"] == "starting_stardust":
 		currency = currency.add(BigNumber.new(float(def["value"])))
+	check_achievements()
 	return true
 
 
