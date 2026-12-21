@@ -14,11 +14,12 @@ extends RefCounted
 ##   8: adds companion_variants
 ##   9: adds stats, requests, power_cooldowns, active_challenge, next_challenge,
 ##      completed_challenges
+##  10: adds game_cooldowns
 
 const BigNumber = preload("res://core/big_number.gd")
 const GameState = preload("res://core/game_state.gd")
 
-const SAVE_VERSION := 9
+const SAVE_VERSION := 10
 const DEFAULT_PATH := "user://save.json"
 const SLOT_COUNT := 3
 
@@ -47,6 +48,7 @@ const _REQUIRED_KEYS := [
 	"purchased_perks", "play_seconds", "finished", "guide_step", "saved_at",
 	"star_shards", "companions", "companion_variants", "capsules_opened",
 	"stats", "requests", "power_cooldowns", "active_challenge", "next_challenge", "completed_challenges",
+	"game_cooldowns",
 ]
 
 
@@ -75,6 +77,7 @@ static func to_dict(state, saved_at: float) -> Dictionary:
 		"stats": state.stats.duplicate(),
 		"requests": state.requests.duplicate(true),
 		"power_cooldowns": state.power_cooldowns.duplicate(),
+		"game_cooldowns": state.game_cooldowns.duplicate(),
 		"active_challenge": state.active_challenge,
 		"next_challenge": state.next_challenge,
 		"completed_challenges": state.completed_challenges.duplicate(),
@@ -147,6 +150,8 @@ static func load_game(path: String, content: Dictionary) -> Dictionary:
 	for id in data["power_cooldowns"]:
 		if not state.companion_def(id).is_empty():
 			state.power_cooldowns[id] = maxf(0.0, float(data["power_cooldowns"][id]))
+	for id in data["game_cooldowns"]:
+		state.game_cooldowns[String(id)] = clampf(float(data["game_cooldowns"][id]), 0.0, state.minigame_cooldown)
 	state.completed_challenges = _known_ids(data["completed_challenges"], state.challenge_defs)
 	state.active_challenge = String(data["active_challenge"]) if not state.challenge_def(String(data["active_challenge"])).is_empty() else ""
 	state.next_challenge = String(data["next_challenge"]) if not state.challenge_def(String(data["next_challenge"])).is_empty() else ""
@@ -186,6 +191,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 			data = _migrate_7_to_8(data)
 		elif version == 8:
 			data = _migrate_8_to_9(data)
+		elif version == 9:
+			data = _migrate_9_to_10(data)
 		else:
 			return {}
 		if data.is_empty():
@@ -274,6 +281,12 @@ static func _migrate_8_to_9(data: Dictionary) -> Dictionary:
 	data["next_challenge"] = ""
 	data["completed_challenges"] = []
 	data["version"] = 9
+	return data
+
+
+static func _migrate_9_to_10(data: Dictionary) -> Dictionary:
+	data["game_cooldowns"] = {}
+	data["version"] = 10
 	return data
 
 

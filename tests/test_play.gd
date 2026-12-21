@@ -180,3 +180,64 @@ func test_real_powers_and_challenges_are_valid() -> void:
 	for def in content["challenges"]:
 		assert_true(rules.has(def["rule"]), "%s has a known rule" % def["id"])
 		assert_true(float(def["reward"]) > 0.0, "%s has a reward" % def["id"])
+
+
+func test_minigame_pays_then_rests() -> void:
+	var state: RefCounted = _state()
+	var shards: int = state.star_shards
+	assert_eq(state.finish_minigame("memory", 0), 0, "no stars pays nothing")
+	assert_eq(state.game_cooldown("memory"), 0.0, "a 0-star result does not start the rest")
+	assert_eq(state.finish_minigame("memory", 5), 3, "stars are capped at 3")
+	assert_eq(state.star_shards, shards + 3, "one shard per star")
+	assert_eq(state.finish_minigame("memory", 3), 0, "a resting game pays nothing")
+	assert_eq(state.finish_minigame("echo", 2), 2, "other games are not resting")
+	state.advance(state.minigame_cooldown + 1.0)
+	assert_eq(state.finish_minigame("memory", 1), 1, "pays again after its rest")
+
+
+func test_minigame_rest_is_saved() -> void:
+	var state: RefCounted = _state()
+	state.finish_minigame("star_catch", 2)
+	SaveSystem.save_game(state, 1.0, TEST_PATH)
+	var loaded: RefCounted = SaveSystem.load_game(TEST_PATH, _content())["state"]
+	assert_near(loaded.game_cooldown("star_catch"), state.minigame_cooldown, 1.0, "rest survives a save")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(TEST_PATH))
+
+
+func test_every_minigame_runs() -> void:
+	var root := (Engine.get_main_loop() as SceneTree).root
+	var Arcade = load("res://scenes/arcade.gd")
+	for game in Arcade.GAMES:
+		var minigame: Control = load(Arcade.GAME_DIR + game["id"] + ".gd").new()
+		var results: Array = []
+		minigame.finished.connect(func(stars: int) -> void: results.append(stars))
+		root.add_child(minigame)
+		for i in 5:
+			minigame._process(0.1)
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = Vector2(320, 200)
+		if minigame.has_method("_gui_input"):
+			minigame._gui_input(click)
+		minigame._process(200.0)
+		minigame._process(200.0)
+		assert_true(results.size() <= 1, "%s finishes at most once" % game["id"])
+		for stars in results:
+			assert_true(stars >= 0 and stars <= 3, "%s gives 0-3 stars" % game["id"])
+		minigame.free()
+
+
+func test_arcade_pays_shards() -> void:
+	var state: RefCounted = _state()
+	var shards: int = state.star_shards
+	var Arcade = load("res://scenes/arcade.gd")
+	var arcade: Node = Arcade.new()
+	(Engine.get_main_loop() as SceneTree).root.add_child(arcade)
+	var changes: Array = []
+	arcade.open(state, func() -> void: changes.append(true))
+	arcade._play(Arcade.GAMES[0])
+	arcade._on_finished(2, Arcade.GAMES[0])
+	assert_eq(state.star_shards, shards + 2, "arcade pays the shards")
+	assert_eq(changes.size(), 1, "main screen is told to refresh")
+	arcade.free()

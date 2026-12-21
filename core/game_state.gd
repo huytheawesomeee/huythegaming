@@ -64,6 +64,9 @@ var stats: Dictionary = {}
 var requests: Array = []
 ## Companion id -> seconds until its power can be used again.
 var power_cooldowns: Dictionary = {}
+## Arcade game id -> seconds until it pays shards again.
+var game_cooldowns: Dictionary = {}
+var minigame_cooldown := 600.0
 ## Timed multipliers from friend powers and events, not saved:
 ## {"name", "target" (generator id or "all"), "multiplier", "seconds_left"}.
 var boosts: Array = []
@@ -126,6 +129,7 @@ func _init(content: Dictionary = {}) -> void:
 	companion_max_level = int(config.get("companion_max_level", companion_max_level))
 	rarity_weights = config.get("rarity_weights", rarity_weights)
 	shard_rewards = config.get("shard_rewards", shard_rewards)
+	minigame_cooldown = float(config.get("minigame_cooldown", minigame_cooldown))
 	for def in generators:
 		owned[def["id"]] = 0
 	currency = BigNumber.new(run_start_stardust())
@@ -605,6 +609,22 @@ func best_variant(companion_id: String) -> Dictionary:
 	return best
 
 
+func game_cooldown(game_id: String) -> float:
+	return float(game_cooldowns.get(game_id, 0.0))
+
+
+## Pays one Star Shard per star (0-3) for an arcade game, unless that game is resting.
+## A paid result makes it rest for minigame_cooldown seconds. Returns the shards paid.
+func finish_minigame(game_id: String, stars: int) -> int:
+	stars = clampi(stars, 0, 3)
+	if stars == 0 or game_cooldown(game_id) > 0.0:
+		return 0
+	star_shards += stars
+	game_cooldowns[game_id] = minigame_cooldown
+	stats["games"] = int(stats.get("games", 0)) + 1
+	return stars
+
+
 func add_shards(source: String) -> int:
 	var amount := int(shard_rewards.get(source, 0))
 	star_shards += amount
@@ -732,6 +752,8 @@ func grant_seconds(seconds: float) -> RefCounted:
 func _run_timers(seconds: float) -> void:
 	for id in power_cooldowns.keys():
 		power_cooldowns[id] = maxf(0.0, float(power_cooldowns[id]) - seconds)
+	for id in game_cooldowns.keys():
+		game_cooldowns[id] = maxf(0.0, float(game_cooldowns[id]) - seconds)
 	for boost in boosts:
 		boost["seconds_left"] -= seconds
 	boosts = boosts.filter(func(boost: Dictionary) -> bool: return boost["seconds_left"] > 0.0)

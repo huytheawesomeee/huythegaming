@@ -20,6 +20,7 @@
 		"request": 2
 	},
 	"golden_comet_chance": 0.01,
+	"minigame_cooldown": 600,
 	"first_event": 120,
 	"event_interval": [180, 300],
 	"comet_interval": [

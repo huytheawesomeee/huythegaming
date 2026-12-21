@@ -12,6 +12,7 @@ const FloatingText = preload("res://scenes/floating_text.gd")
 const Guide = preload("res://core/guide.gd")
 const StoryPlayer = preload("res://scenes/story_player.gd")
 const CapsuleOpening = preload("res://scenes/capsule_opening.gd")
+const Arcade = preload("res://scenes/arcade.gd")
 
 ## Set by the title screen before this scene enters the tree.
 var save_path := "user://save.json"
@@ -84,6 +85,8 @@ var _perk_buttons: Dictionary = {}
 var _perk_balance_label: Label
 var _prestige_dialog: ConfirmationDialog
 var _achievement_tiles: Dictionary = {}
+var _award_detail: Label
+var _award_selected := ""
 var _story_tiles: Array = []
 var _dm_box: Control
 var _shard_label: Label
@@ -348,7 +351,8 @@ func _upgrade_icon(def: Dictionary) -> Texture2D:
 	return _load_icon(GENERATOR_ICON_DIR + target + ".png")
 
 
-## Achievements as a wall of pictures: dark until unlocked, details in the tooltip.
+## Achievements as a wall of pictures: dark until unlocked. Hovering or clicking a
+## tile shows its name, description and progress in the box above the grid.
 ## Secret achievements get their own row under a "Secrets" heading.
 func _build_achievement_tiles() -> void:
 	var grid := _achievement_grid
@@ -356,6 +360,11 @@ func _build_achievement_tiles() -> void:
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.add_theme_constant_override("separation", 12)
 	grid.get_parent().remove_child(grid)
+	_award_detail = Label.new()
+	_award_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_award_detail.custom_minimum_size = Vector2(0, 72)
+	_award_detail.add_theme_color_override("font_color", Color(1, 0.88, 0.65))
+	column.add_child(_award_detail)
 	column.add_child(grid)
 	var heading := Label.new()
 	heading.text = "Secrets"
@@ -375,6 +384,11 @@ func _build_achievement_tiles() -> void:
 		tile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tile.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tile.mouse_filter = Control.MOUSE_FILTER_STOP
+		var id: String = def["id"]
+		tile.mouse_entered.connect(_select_award.bind(id))
+		tile.gui_input.connect(func(event: InputEvent) -> void:
+			if event is InputEventMouseButton and event.pressed:
+				_select_award(id))
 		(_secret_grid if def.get("secret", false) else _achievement_grid).add_child(tile)
 		_achievement_tiles[def["id"]] = tile
 
@@ -550,6 +564,14 @@ func _build_guide() -> void:
 	shard_box.add_child(_shard_label)
 	_top_bar.add_child(shard_box)
 
+	var arcade_button := Button.new()
+	arcade_button.text = "Arcade"
+	arcade_button.icon = _load_icon("res://art/sprites/star.png")
+	arcade_button.expand_icon = true
+	arcade_button.custom_minimum_size = Vector2(118, 46)
+	arcade_button.tooltip_text = "Mini games that pay Star Shards"
+	arcade_button.pressed.connect(_open_arcade)
+	_top_bar.add_child(arcade_button)
 	_top_bar.add_child(_icon_button("help.png", "How to play", rules.popup_centered))
 	_top_bar.add_child(_icon_button("home.png", "Save and go to the main menu", func() -> void:
 		_save()
@@ -561,6 +583,12 @@ func _flat_box(color: Color) -> StyleBoxFlat:
 	box.bg_color = color
 	box.set_corner_radius_all(3)
 	return box
+
+
+func _open_arcade() -> void:
+	var arcade := Arcade.new()
+	add_child(arcade)
+	arcade.open(state, _refresh)
 
 
 func _icon_button(icon_file: String, tooltip: String, action: Callable) -> TextureButton:
@@ -1198,10 +1226,18 @@ func _next_milestone(generator_id: String) -> Dictionary:
 	return best
 
 
+func _select_award(id: String) -> void:
+	_award_selected = id
+	_refresh_achievements()
+
+
 func _refresh_achievements() -> void:
+	var earned := 0
 	for def in _content["achievements"]:
 		var tile: TextureRect = _achievement_tiles[def["id"]]
 		var unlocked: bool = state.is_achievement_unlocked(def["id"])
+		if unlocked:
+			earned += 1
 		tile.modulate = Color.WHITE if unlocked else Color(0.22, 0.2, 0.3)
 		tile.tooltip_text = "%s\n%s" % [def["name"], def["description"]]
 		if not unlocked and def.get("secret", false):
@@ -1211,6 +1247,12 @@ func _refresh_achievements() -> void:
 			tile.tooltip_text += "\n%s / %s" % [
 				BigNumber.new(state.achievement_progress(def)).to_display_string(),
 				BigNumber.new(float(def["amount"])).to_display_string()]
+		else:
+			tile.tooltip_text += "\nEarned!"
+	var detail := "Earned %d of %d awards. Point at or click an award to see it." % [earned, _content["achievements"].size()]
+	if _achievement_tiles.has(_award_selected):
+		detail = _achievement_tiles[_award_selected].tooltip_text
+	_award_detail.text = detail
 
 
 func _refresh_story() -> void:
