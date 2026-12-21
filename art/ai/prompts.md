@@ -64,3 +64,6 @@ watercolor paper texture as the references."
 - `ember.jpg`: a sturdy small blacksmith robot made of dark iron with glowing orange furnace belly and a tiny hammer, warm sparks around it.
 - `echo.jpg`: an ancient gentle robot from an older universe, weathered teal and bronze with moss and tiny stars on its shoulders, a long antenna with a softly pulsing light, wise kind eyes, faint ghostly violet glow.
 - `nova.jpg`: a tiny magical robot whose head is a small bright newborn star, white and gold body with flowing light ribbons, radiant golden glow and sparkles all around.
+- `pebble.jpg` and `wisp.jpg` used FLUX_3_KLEIN with `bolt.jpg` and `dot.jpg` as references, same opening and ending:
+  - `pebble.jpg`: a small sturdy robot shaped like a turtle, its shell a dome of dark solar panels, a sleepy happy face.
+  - `wisp.jpg`: a small round brass robot with a glass backpack that sips a swirl of colorful nebula gas through a curly straw, playful eyes.

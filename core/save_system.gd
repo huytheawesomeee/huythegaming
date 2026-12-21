@@ -14,7 +14,7 @@ extends RefCounted
 const BigNumber = preload("res://core/big_number.gd")
 const GameState = preload("res://core/game_state.gd")
 
-const SAVE_VERSION := 7
+const SAVE_VERSION := 8
 const DEFAULT_PATH := "user://save.json"
 const SLOT_COUNT := 3
 
@@ -41,7 +41,7 @@ const _REQUIRED_KEYS := [
 	"currency", "total_earned", "run_earned", "dark_matter", "prestige_count",
 	"owned", "purchased_upgrades", "achieved_milestones", "achieved_achievements",
 	"purchased_perks", "play_seconds", "finished", "guide_step", "saved_at",
-	"star_shards", "companions", "capsules_opened",
+	"star_shards", "companions", "companion_variants", "capsules_opened",
 ]
 
 
@@ -65,6 +65,7 @@ static func to_dict(state, saved_at: float) -> Dictionary:
 		"guide_step": state.guide_step,
 		"star_shards": state.star_shards,
 		"companions": state.companions.duplicate(),
+		"companion_variants": state.companion_variant_ids.duplicate(true),
 		"capsules_opened": state.capsules_opened,
 	}
 
@@ -118,6 +119,10 @@ static func load_game(path: String, content: Dictionary) -> Dictionary:
 	for id in data["companions"]:
 		if not state.companion_def(id).is_empty():
 			state.companions[id] = clampi(int(data["companions"][id]), 1, state.companion_max_level)
+			var variants: Array = _known_ids(data["companion_variants"].get(id, []), state.variant_defs)
+			if variants.is_empty():
+				variants = [state.variant_defs[0]["id"]]
+			state.companion_variant_ids[id] = variants
 	# Spending is recomputed from current perk costs, so a removed perk is refunded.
 	var spent := 0.0
 	for id in state.purchased_perks:
@@ -147,6 +152,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 			data = _migrate_5_to_6(data)
 		elif version == 6:
 			data = _migrate_6_to_7(data)
+		elif version == 7:
+			data = _migrate_7_to_8(data)
 		else:
 			return {}
 		if data.is_empty():
@@ -217,6 +224,13 @@ static func _migrate_6_to_7(data: Dictionary) -> Dictionary:
 	data["companions"] = {}
 	data["capsules_opened"] = 0
 	data["version"] = 7
+	return data
+
+
+static func _migrate_7_to_8(data: Dictionary) -> Dictionary:
+	# Friends found before variants existed are Classic; load fills that in.
+	data["companion_variants"] = {}
+	data["version"] = 8
 	return data
 
 

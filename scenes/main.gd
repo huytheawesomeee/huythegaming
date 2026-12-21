@@ -84,7 +84,7 @@ var _achievement_tiles: Dictionary = {}
 var _story_tiles: Array = []
 var _dm_box: Control
 var _shard_label: Label
-var _capsule_button: Button
+var _capsule_buttons: Dictionary = {}
 var _friend_tiles: Dictionary = {}
 var _comet_timer := FIRST_COMET_DELAY
 var _rng := RandomNumberGenerator.new()
@@ -356,18 +356,31 @@ func _build_story_tiles() -> void:
 		_story_tiles.append(tile)
 
 
-## The Friends tab: the capsule button, then every companion (dark until found).
+## The Friends tab: one button per capsule type, then every companion (dark until found).
 func _build_friend_tiles() -> void:
-	_capsule_button = Button.new()
-	_capsule_button.icon = _load_icon(CAPSULE_ICON)
-	_capsule_button.expand_icon = true
-	_capsule_button.custom_minimum_size = Vector2(0, 120)
-	_capsule_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_capsule_button.add_theme_font_size_override("font_size", 20)
-	_capsule_button.tooltip_text = "Each capsule wakes a robot friend from an older universe, or levels one up.\nEvery %dth capsule is Rare or better." % state.capsule_pity
-	_capsule_button.pressed.connect(_on_open_capsule_pressed)
-	_friends_list.add_child(_capsule_button)
-	_friends_list.move_child(_capsule_button, 0)
+	var capsules := GridContainer.new()
+	capsules.columns = 2
+	capsules.add_theme_constant_override("h_separation", 8)
+	capsules.add_theme_constant_override("v_separation", 8)
+	_friends_list.add_child(capsules)
+	_friends_list.move_child(capsules, 0)
+	for def in _content["capsules"]:
+		var button := Button.new()
+		button.icon = _load_icon(CAPSULE_ICON)
+		button.expand_icon = true
+		button.custom_minimum_size = Vector2(0, 72)
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		button.add_theme_font_size_override("font_size", 15)
+		var tint := _capsule_tint(def)
+		for key in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_focus_color"]:
+			button.add_theme_color_override(key, tint)
+		button.add_theme_color_override("icon_disabled_color", tint * Color(0.45, 0.45, 0.5))
+		button.text = "%s\n%d shards" % [def["name"], int(def["cost"])]
+		button.tooltip_text = "%s\nEvery %dth capsule is Rare or better." % [def["description"], state.capsule_pity]
+		button.pressed.connect(_on_open_capsule_pressed.bind(def["id"]))
+		capsules.add_child(button)
+		_capsule_buttons[def["id"]] = button
 	for def in _content["companions"]:
 		var tile := VBoxContainer.new()
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -384,7 +397,14 @@ func _build_friend_tiles() -> void:
 		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		tile.add_child(label)
 		_friends_grid.add_child(tile)
-		_friend_tiles[def["id"]] = {"tile": tile, "portrait": portrait, "label": label}
+		_friend_tiles[def["id"]] = {"tile": tile, "portrait": portrait, "label": label, "variant": ""}
+
+
+func _capsule_tint(def: Dictionary) -> Color:
+	var tint: Array = def.get("tint", [1.0, 1.0, 1.0])
+	return Color(tint[0], tint[1], tint[2])
+
+
 
 
 func _build_tabs() -> void:
@@ -591,17 +611,18 @@ func _on_buy_all_upgrades_pressed() -> void:
 	_refresh()
 
 
-func _on_open_capsule_pressed() -> void:
-	var result: Dictionary = state.open_capsule(_rng)
+func _on_open_capsule_pressed(capsule_id: String) -> void:
+	var result: Dictionary = state.open_capsule(_rng, capsule_id)
 	if result.is_empty():
 		return
 	_save()
 	_refresh()
 	_play("upgrade")
 	var opening: ColorRect = CapsuleOpening.new()
-	opening.burst.connect(func() -> void: _play("milestone"))
+	opening.burst.connect(func(rarity: String) -> void:
+		_play("collapse" if rarity == "legendary" else "milestone"))
 	add_child(opening)
-	opening.play(result, state.companion_def(result["id"]))
+	opening.play(result, state.companion_def(result["id"]), state.capsule_def(capsule_id), state.variant_def(result["variant"]))
 
 
 ## Every so often a falling star (a Star Shard) crosses the space picture; click it to catch it.
@@ -827,14 +848,25 @@ func _refresh() -> void:
 
 func _refresh_friends() -> void:
 	_shard_label.text = str(state.star_shards)
-	_capsule_button.text = "Open a Star Capsule\n%d / %d shards" % [state.star_shards, state.capsule_cost]
-	_capsule_button.disabled = not state.can_open_capsule()
+	for id in _capsule_buttons:
+		_capsule_buttons[id].disabled = not state.can_open_capsule(id)
 	for def in _content["companions"]:
-		var parts: Dictionary = _friend_tiles[def["id"]]
-		var level: int = state.companion_level(def["id"])
+		var id: String = def["id"]
+		var parts: Dictionary = _friend_tiles[id]
+		var level: int = state.companion_level(id)
+		var best: Dictionary = state.best_variant(id)
+		if best.get("id", "") != parts["variant"]:
+			parts["variant"] = best.get("id", "")
+			parts["portrait"].material = CapsuleOpening.variant_material(best)
 		parts["portrait"].modulate = Color.WHITE if level > 0 else Color(0.08, 0.07, 0.12)
 		parts["label"].text = "%s  Lv %d" % [def["name"], level] if level > 0 else "?"
-		parts["tile"].tooltip_text = "%s (%s)\n%s" % [def["name"], def["rarity"], def["description"]] if level > 0 else "Not found yet (%s)" % def["rarity"]
+		if level == 0:
+			parts["tile"].tooltip_text = "Not found yet (%s)" % def["rarity"]
+			continue
+		var found: Array = state.companion_variants(id).map(func(v: String) -> String: return state.variant_def(v).get("name", v))
+		parts["tile"].tooltip_text = "%s (%s, %s)\n%s\nVariants: %s of %d" % [
+			def["name"], def["rarity"], best.get("name", ""), def["description"], ", ".join(found), state.variant_defs.size()]
+
 
 ## The lowest milestone this generator has not reached yet, or {} when all are done.
 func _next_milestone(generator_id: String) -> Dictionary:

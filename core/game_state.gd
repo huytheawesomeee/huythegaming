@@ -53,6 +53,8 @@ var achieved_achievements: Array = []
 var star_shards := 0
 ## Companion id -> level (1 to companion_max_level). Permanent.
 var companions: Dictionary = {}
+## Companion id -> Array of variant ids found (shiny recolours). Permanent.
+var companion_variant_ids: Dictionary = {}
 ## Capsules opened so far; every capsule_pity-th one is Rare or better.
 var capsules_opened := 0
 
@@ -62,6 +64,8 @@ var milestones: Array = []
 var achievements: Array = []
 var perks: Array = []
 var companion_defs: Array = []
+var capsule_defs: Array = []
+var variant_defs: Array = [{"id": "classic", "name": "Classic", "weight": 1, "boost": 1.0}]
 ## Stardust needed for the first collapse. Each collapse multiplies it by
 ## prestige_threshold_growth, so later runs take about as long as earlier ones.
 var prestige_threshold := 1e8
@@ -88,6 +92,9 @@ func _init(content: Dictionary = {}) -> void:
 	achievements = content.get("achievements", [])
 	perks = content.get("perks", [])
 	companion_defs = content.get("companions", [])
+	capsule_defs = content.get("capsules", [{"id": "star", "name": "Star Capsule", "cost": 5}])
+	if not content.get("variants", []).is_empty():
+		variant_defs = content["variants"]
 	var config: Dictionary = content.get("config", {})
 	prestige_threshold = float(config.get("prestige_threshold", prestige_threshold))
 	prestige_threshold_growth = float(config.get("prestige_threshold_growth", prestige_threshold_growth))
@@ -401,7 +408,7 @@ func generator_multiplier(generator_id: String) -> float:
 	for def in companion_defs:
 		var level := companion_level(def["id"])
 		if level > 0 and (def["target"] == generator_id or def["target"] == ALL_GENERATORS):
-			factor *= 1.0 + float(def["bonus"]) * level
+			factor *= 1.0 + float(def["bonus"]) * level * float(best_variant(def["id"]).get("boost", 1.0))
 	return factor
 
 
@@ -501,12 +508,37 @@ func prestige() -> float:
 
 # --- Star Capsules and companions -------------------------------------------
 
+const RARITIES := ["common", "rare", "epic", "legendary"]
+
+
 func companion_def(companion_id: String) -> Dictionary:
 	return _find(companion_defs, companion_id)
 
 
+func capsule_def(capsule_id: String) -> Dictionary:
+	return _find(capsule_defs, capsule_id)
+
+
+func variant_def(variant_id: String) -> Dictionary:
+	return _find(variant_defs, variant_id)
+
+
 func companion_level(companion_id: String) -> int:
 	return int(companions.get(companion_id, 0))
+
+
+func companion_variants(companion_id: String) -> Array:
+	return companion_variant_ids.get(companion_id, [])
+
+
+## The owned variant with the biggest boost, shown on the companion's portrait.
+func best_variant(companion_id: String) -> Dictionary:
+	var best := {}
+	for id in companion_variants(companion_id):
+		var def := variant_def(id)
+		if best.is_empty() or float(def.get("boost", 1.0)) > float(best.get("boost", 1.0)):
+			best = def
+	return best
 
 
 func add_shards(source: String) -> int:
@@ -515,22 +547,33 @@ func add_shards(source: String) -> int:
 	return amount
 
 
-## Companions that a capsule can still give (not at max level).
-func _capsule_pool() -> Array:
-	return companion_defs.filter(func(def: Dictionary) -> bool: return companion_level(def["id"]) < companion_max_level)
+func _is_complete(companion_id: String) -> bool:
+	return companion_level(companion_id) >= companion_max_level and companion_variants(companion_id).size() >= variant_defs.size()
 
 
-func can_open_capsule() -> bool:
-	return star_shards >= capsule_cost and not _capsule_pool().is_empty()
+## Companions this capsule can still give: matching its kind and minimum rarity, not complete.
+func _capsule_pool(capsule: Dictionary) -> Array:
+	var min_rank := RARITIES.find(capsule.get("min_rarity", "common"))
+	return companion_defs.filter(func(def: Dictionary) -> bool:
+		return (not capsule.has("kind") or def.get("kind", "") == capsule["kind"]) \
+			and RARITIES.find(def["rarity"]) >= min_rank and not _is_complete(def["id"]))
 
 
-## Spends capsule_cost shards and gives one companion, or levels it up.
-## Each rarity's weight is shared by its companions. Every capsule_pity-th
-## capsule skips Common. Returns {"id", "level", "new"}, or {} if it can't open.
-func open_capsule(rng: RandomNumberGenerator) -> Dictionary:
-	if not can_open_capsule():
+func can_open_capsule(capsule_id: String = "star") -> bool:
+	var capsule := capsule_def(capsule_id)
+	return not capsule.is_empty() and star_shards >= int(capsule["cost"]) and not _capsule_pool(capsule).is_empty()
+
+
+## Spends the capsule's cost and gives one companion in one variant. A new
+## companion starts at level 1; a repeat levels up to companion_max_level, and
+## once there only drops variants it lacks. Each rarity's weight is shared by
+## its companions; every capsule_pity-th capsule skips Common. Returns
+## {"id", "level", "new", "variant", "new_variant"}, or {} if it can't open.
+func open_capsule(rng: RandomNumberGenerator, capsule_id: String = "star") -> Dictionary:
+	if not can_open_capsule(capsule_id):
 		return {}
-	var pool := _capsule_pool()
+	var capsule := capsule_def(capsule_id)
+	var pool := _capsule_pool(capsule)
 	if capsule_pity > 0 and (capsules_opened + 1) % capsule_pity == 0:
 		var better := pool.filter(func(def: Dictionary) -> bool: return def["rarity"] != "common")
 		if not better.is_empty():
@@ -542,11 +585,26 @@ func open_capsule(rng: RandomNumberGenerator) -> Dictionary:
 	for def in pool:
 		weights.append(float(rarity_weights.get(def["rarity"], 1)) / per_rarity[def["rarity"]])
 	var picked: Dictionary = pool[rng.rand_weighted(weights)]
-	star_shards -= capsule_cost
+	var id: String = picked["id"]
+
+	# A maxed companion only drops variants it lacks; luck raises every non-classic weight.
+	var owned_variants := companion_variants(id)
+	var maxed := companion_level(id) >= companion_max_level
+	var variant_choices := variant_defs.filter(func(def: Dictionary) -> bool: return not (maxed and owned_variants.has(def["id"])))
+	var variant_weights := PackedFloat32Array()
+	for def in variant_choices:
+		var luck: float = 1.0 if def["id"] == variant_defs[0]["id"] else float(capsule.get("variant_luck", 1.0))
+		variant_weights.append(float(def["weight"]) * luck)
+	var variant: String = variant_choices[rng.rand_weighted(variant_weights)]["id"]
+
+	star_shards -= int(capsule["cost"])
 	capsules_opened += 1
-	var level := companion_level(picked["id"]) + 1
-	companions[picked["id"]] = level
-	return {"id": picked["id"], "level": level, "new": level == 1}
+	var level := mini(companion_level(id) + 1, companion_max_level)
+	companions[id] = level
+	var new_variant := not owned_variants.has(variant)
+	if new_variant:
+		companion_variant_ids[id] = owned_variants + [variant]
+	return {"id": id, "level": level, "new": level == 1 and owned_variants.is_empty(), "variant": variant, "new_variant": new_variant}
 
 
 # --- Dark Matter perks ------------------------------------------------------

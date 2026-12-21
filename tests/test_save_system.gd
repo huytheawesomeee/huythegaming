@@ -173,7 +173,7 @@ func test_migrates_version_two_save() -> void:
 
 func test_unknown_content_ids_are_dropped_on_load() -> void:
 	_write_raw(JSON.stringify({
-		"version": 7,
+		"version": 8,
 		"saved_at": 1.0,
 		"currency": {"m": 1.0, "e": 0},
 		"total_earned": {"m": 1.0, "e": 0},
@@ -190,10 +190,12 @@ func test_unknown_content_ids_are_dropped_on_load() -> void:
 		"guide_step": 0,
 		"star_shards": 3,
 		"companions": {"removed_companion": 2, "bolt": 99},
+		"companion_variants": {"bolt": ["removed_variant"]},
 		"capsules_opened": 4,
 	}))
 	var copy: RefCounted = SaveSystem.load_game(TEST_PATH, _content())["state"]
 	assert_eq(copy.companions, {"bolt": copy.companion_max_level}, "unknown companion dropped, level clamped")
+	assert_eq(copy.companion_variants("bolt"), ["classic"], "unknown variant falls back to Classic")
 	assert_eq(copy.purchased_upgrades, ["sharper_drills"], "only known upgrades kept")
 	assert_eq(copy.achieved_milestones, [], "unknown milestone dropped")
 	assert_eq(copy.achieved_achievements, ["first_light"], "unknown achievement dropped")

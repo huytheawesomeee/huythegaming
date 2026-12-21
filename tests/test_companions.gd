@@ -22,8 +22,13 @@ func _content() -> Dictionary:
 			{"id": "first_light", "name": "First Light", "type": "owned", "generator": "asteroid_miner", "amount": 1},
 		],
 		"companions": [
-			{"id": "bolt", "name": "Bolt", "rarity": "common", "target": "asteroid_miner", "bonus": 0.25},
-			{"id": "nova", "name": "Nova", "rarity": "legendary", "target": "all", "bonus": 0.1},
+			{"id": "bolt", "name": "Bolt", "rarity": "common", "kind": "maker", "target": "asteroid_miner", "bonus": 0.25},
+			{"id": "nova", "name": "Nova", "rarity": "legendary", "kind": "explorer", "target": "all", "bonus": 0.1},
+		],
+		"capsules": [
+			{"id": "star", "name": "Star", "cost": 5},
+			{"id": "makers", "name": "Makers", "cost": 7, "kind": "maker"},
+			{"id": "cosmic", "name": "Cosmic", "cost": 20, "min_rarity": "rare"},
 		],
 		"config": {
 			"starting_stardust": 1000, "prestige_threshold": 10.0, "capsule_cost": 5, "capsule_pity": 3,
@@ -84,6 +89,7 @@ func test_pity_capsule_skips_common() -> void:
 func test_companions_multiply_production() -> void:
 	var state: RefCounted = GameState.new(_content())
 	state.companions = {"bolt": 2, "nova": 1}
+	state.companion_variant_ids = {"bolt": ["classic"], "nova": ["classic"]}
 	assert_near(state.generator_multiplier("asteroid_miner"), 1.5 * 1.1, 0.0001, "bolt and nova")
 	assert_near(state.generator_multiplier("orbital_probe"), 1.1, 0.0001, "nova only")
 
@@ -114,3 +120,51 @@ func test_real_companion_data_is_valid() -> void:
 		var target: String = def["target"]
 		assert_true(target == GameState.ALL_GENERATORS or not state.generator_def(target).is_empty(), "%s targets a real generator" % def["id"])
 		assert_true(ResourceLoader.exists("res://art/sprites/companions/%s.png" % def["id"]), "%s has a portrait" % def["id"])
+
+
+func _with_variants() -> Dictionary:
+	var content := _content()
+	content["variants"] = [
+		{"id": "classic", "name": "Classic", "weight": 1, "boost": 1.0},
+		{"id": "shiny", "name": "Shiny", "weight": 1000000, "boost": 2.0},
+	]
+	return content
+
+
+func test_capsule_types_filter_the_pool() -> void:
+	var state: RefCounted = GameState.new(_content())
+	state.star_shards = 100
+	for i in 2:
+		assert_eq(state.open_capsule(_rng(), "makers").get("id"), "bolt", "maker capsule gives makers only")
+	assert_eq(state.open_capsule(_rng(), "cosmic").get("id"), "nova", "cosmic capsule skips Common")
+	assert_eq(state.star_shards, 100 - 14 - 20, "each capsule charges its own cost")
+	assert_eq(state.can_open_capsule("makers"), false, "maker capsule empty once Bolt is complete")
+
+
+func test_variants_drop_and_boost() -> void:
+	var state: RefCounted = GameState.new(_with_variants())
+	state.star_shards = 100
+	var result: Dictionary = state.open_capsule(_rng())
+	assert_eq(result["variant"], "shiny", "the heavy variant drops")
+	assert_true(result["new_variant"], "first time is new")
+	state.companions = {"bolt": 1}
+	state.companion_variant_ids = {"bolt": ["classic", "shiny"]}
+	assert_near(state.generator_multiplier("asteroid_miner"), 1.5, 0.0001, "best variant doubles the bonus")
+
+
+func test_maxed_friend_only_drops_missing_variants() -> void:
+	var state: RefCounted = GameState.new(_with_variants())
+	state.star_shards = 100
+	state.companions = {"bolt": 2, "nova": 2}
+	state.companion_variant_ids = {"bolt": ["shiny"], "nova": ["classic", "shiny"]}
+	var result: Dictionary = state.open_capsule(_rng())
+	assert_eq(result, {"id": "bolt", "level": 2, "new": false, "variant": "classic", "new_variant": true}, "only the missing Classic is left")
+	assert_eq(state.can_open_capsule(), false, "everything complete")
+
+
+func test_real_capsules_and_variants_are_valid() -> void:
+	var content := Content.load_all()
+	var state: RefCounted = GameState.new(content)
+	assert_eq(content["variants"][0]["id"], "classic", "Classic comes first")
+	for capsule in content["capsules"]:
+		assert_true(not state._capsule_pool(capsule).is_empty(), "%s can give a friend" % capsule["id"])
