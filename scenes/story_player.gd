@@ -35,6 +35,7 @@ func show_chapter(def: Dictionary, celebrate := false) -> void:
 	var title := Label.new()
 	title.text = def["title"]
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.theme_type_variation = &"HeadingLabel"
 	title.add_theme_font_size_override("font_size", 36)
 	title.add_theme_color_override("font_color", Color(1, 0.84, 0.55))
 	box.add_child(title)

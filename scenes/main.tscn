@@ -43,6 +43,7 @@ stretch_mode = 5
 
 [node name="Header" type="Label" parent="Margin/Root/TopBar"]
 layout_mode = 2
+theme_type_variation = &"HeadingLabel"
 theme_override_font_sizes/font_size = 44
 text = "0"
 

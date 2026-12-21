@@ -1,4 +1,15 @@
-[gd_resource type="Theme" load_steps=12 format=3]
+[gd_resource type="Theme" load_steps=16 format=3]
+
+[ext_resource type="FontFile" path="res://art/fonts/Nunito.ttf" id="nunito"]
+[ext_resource type="FontFile" path="res://art/fonts/Fraunces.ttf" id="fraunces"]
+
+[sub_resource type="FontVariation" id="body_font"]
+base_font = ExtResource("nunito")
+variation_opentype = {2003265652: 600}
+
+[sub_resource type="FontVariation" id="heading_font"]
+base_font = ExtResource("fraunces")
+variation_opentype = {2003265652: 700, 1397704276: 100, 1869640570: 72}
 
 [sub_resource type="StyleBoxFlat" id="btn_normal"]
 content_margin_left = 12.0
@@ -124,6 +135,9 @@ corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
 [resource]
+default_font = SubResource("body_font")
+HeadingLabel/base_type = &"Label"
+HeadingLabel/fonts/font = SubResource("heading_font")
 Button/colors/font_color = Color(0.96, 0.92, 0.85, 1)
 Button/colors/font_hover_color = Color(1, 0.88, 0.62, 1)
 Button/colors/font_pressed_color = Color(1, 0.88, 0.62, 1)

@@ -1002,6 +1002,7 @@ func _show_ending() -> void:
 	var title := Label.new()
 	title.text = "The Big Bang"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.theme_type_variation = &"HeadingLabel"
 	title.add_theme_font_size_override("font_size", 44)
 	box.add_child(title)
 

@@ -43,6 +43,7 @@ func _ready() -> void:
 	var title := Label.new()
 	title.text = "Rekindle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.theme_type_variation = &"HeadingLabel"
 	title.add_theme_font_size_override("font_size", 52)
 	title.add_theme_color_override("font_color", Color(1, 0.84, 0.55))
 	title.add_theme_color_override("font_outline_color", Color(0.1, 0.06, 0.2))

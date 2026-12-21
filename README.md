@@ -30,6 +30,7 @@ Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `P
 | `data/` | Content and balance as JSON: generators, upgrades, milestones, achievements, perks, story chapters, companions, capsules, shiny variants, config |
 | `scenes/` | Title screen (`title.tscn`, the main scene), game UI (`main.tscn`, `main.gd`), cosmos panel (owned generators orbit the planet and send it stardust), story overlay (`story_player.gd`), capsule opening (`capsule_opening.gd`, a different animation per rarity), shiny shader (`variant.gdshader`), floating text |
 | `ui/theme.tres` | Dark indigo and gold UI theme, set as the project's default theme |
+| `art/fonts/` | Nunito (body text) and Fraunces (titles, via the `HeadingLabel` theme variation), both SIL OFL; licences beside them |
 | `art/sprites/` | Game PNGs. Planet, background, title painting and generator icons (`generators/<id>.png`) come from `scripts/import_ai_art.py`; menu icons (`ui/`), the capsule and robot friend portraits (`companions/`) too; the star and upgrade badges (`upgrades/`) from `scripts/make_sprites.py` |
 | `art/ai/` | AI-made sources: JPGs, story clips (`story/*.mp4`) and their prompts (`prompts.md`). Godot ignores this folder |
 | `art/story/` | Story clips as `.ogv` (the video format Godot plays) and `.jpg` gallery thumbnails, made by `scripts/import_ai_art.py` with ffmpeg |
