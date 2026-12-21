@@ -38,12 +38,13 @@ Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `P
 | `scripts/` | `run_tests.sh`, `make_sprites.py`, `import_ai_art.py`, `make_sounds.py`, `make_upgrades.py`, `balance_sim.py` |
 | `docs/` | `PLAN.md` (plan), `balance.md` (generated report), `balance_notes.md` (reasoning) |
 | `steam/` | Steamworks integration (not started) |
-| `export_presets.cfg` | Export settings (Windows, Linux). Builds go to `build/`, which git ignores |
+| `export_presets.cfg` | Export settings (Windows, Linux, macOS). Builds go to `build/`, which git ignores |
 
 ## Common changes
 
 - **Balance or content:** edit `data/*.json`. No code change needed.
 - **Windows build:** install the Godot 4.4.1 export templates, then run `godot --headless --path . --export-release "Windows Desktop" build/windows/Rekindle.exe`. The result is one `.exe`, unsigned, so Windows SmartScreen warns on first run.
+- **macOS build:** the same, with `--export-release "macOS" build/macos/Rekindle.zip`. It is a universal `.app`, ad-hoc signed and not notarized, so open it the first time with right-click → Open (or run `xattr -cr Rekindle.app` if macOS calls it damaged).
 - **Art or sound:** edit the generator script and re-run it. For AI art, put the new JPG in `art/ai/` under the same name, note its prompt in `art/ai/prompts.md`, and run `python3 scripts/import_ai_art.py`. The Steam page must disclose the AI-generated art.
 - **Balance report:** `python3 scripts/balance_sim.py > docs/balance.md` simulates up to the Big Bang (`--no-perks` to compare, `--runs N` to stop early). Update `docs/balance_notes.md` if the findings change.
 - **New test:** create `tests/test_<name>.gd` extending `res://tests/test_case.gd`. Add methods named `test_*` that use `assert_true`, `assert_eq` or `assert_near`.
