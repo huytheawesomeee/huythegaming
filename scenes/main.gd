@@ -24,6 +24,9 @@ const SFX_FILES := {
 const GENERATOR_ICON_DIR := "res://art/sprites/generators/"
 const FALLBACK_ICON := "res://art/sprites/generators/asteroid_miner.png"
 const UPGRADE_BADGE_DIR := "res://art/sprites/upgrades/"
+const UI_ICON_DIR := "res://art/sprites/ui/"
+const STAR_ICON := "res://art/sprites/star.png"
+const STORY_DIR := "res://art/story/"
 ## The panels and buttons refresh this often. The stardust count-up runs every frame.
 const REFRESH_INTERVAL := 0.1
 ## Locked upgrades shown after the buyable ones, as a preview of what comes next.
@@ -59,8 +62,6 @@ var _row_timers: Dictionary = {}
 ## Upgrade id -> Button
 var _upgrade_buttons: Dictionary = {}
 var _buy_all_button: Button
-var _show_bought_button: Button
-var _show_bought := false
 ## Visible upgrade ids in display order, so the list is only reordered when it changes.
 var _shown_upgrades: Array = []
 var _refresh_timer := 0.0
@@ -73,7 +74,10 @@ var _guide_tween: Tween
 var _perk_buttons: Dictionary = {}
 var _perk_balance_label: Label
 var _prestige_dialog: ConfirmationDialog
-var _reset_dialog: ConfirmationDialog
+var _achievement_tiles: Dictionary = {}
+var _story_tiles: Array = []
+var _dm_box: Control
+var _dm_label: Label
 ## log10 of the displayed stardust. Moves towards the real value so numbers count up.
 var _shown_log := 0.0
 ## Running tweens keyed by the node they animate, so a new one replaces the old.
@@ -82,18 +86,18 @@ var _sfx: Dictionary = {}
 var _buy_mode := 1
 
 @onready var _margin: MarginContainer = $Margin
-@onready var _currency_label: Label = $Margin/Root/Header
-@onready var _stats_label: Label = $Margin/Root/Stats
+@onready var _top_bar: HBoxContainer = $Margin/Root/TopBar
+@onready var _currency_label: Label = $Margin/Root/TopBar/Header
+@onready var _rate_label: Label = $Margin/Root/TopBar/Rate
 @onready var _cosmos: Control = $Margin/Root/Columns/Left/Cosmos
 @onready var _generator_list: VBoxContainer = $Margin/Root/Columns/Left/GeneratorsScroll/Generators
 @onready var _upgrade_list: VBoxContainer = $Margin/Root/Columns/Side/Tabs/Upgrades/List
-@onready var _milestones_label: Label = $Margin/Root/Columns/Side/Tabs/Milestones/Text
-@onready var _achievements_label: Label = $Margin/Root/Columns/Side/Tabs/Achievements/Text
+@onready var _upgrade_grid: GridContainer = $Margin/Root/Columns/Side/Tabs/Upgrades/List/Grid
+@onready var _achievement_grid: GridContainer = $Margin/Root/Columns/Side/Tabs/Achievements/Grid
+@onready var _story_grid: GridContainer = $Margin/Root/Columns/Side/Tabs/Story/Grid
 @onready var _tabs: TabContainer = $Margin/Root/Columns/Side/Tabs
 @onready var _perk_list: VBoxContainer = $Margin/Root/Columns/Side/Tabs/DarkMatter/List
 @onready var _prestige_button: Button = $Margin/Root/Columns/Side/PrestigeButton
-@onready var _reset_button: Button = $Margin/Root/Columns/Side/ResetButton
-@onready var _status_label: Label = $Margin/Root/StatusLabel
 
 
 func _ready() -> void:
@@ -103,36 +107,34 @@ func _ready() -> void:
 	var loaded := SaveSystem.load_game(save_path, _content)
 	if loaded.is_empty():
 		state = GameState.new(_content)
-		_status_label.text = "Starting a new game."
 		_show_story.call_deferred(_content["story"][0])
 	else:
 		state = loaded["state"]
 		var elapsed := Time.get_unix_time_from_system() - float(loaded["saved_at"])
 		var gained: RefCounted = state.apply_offline_progress(elapsed)
+		if not gained.is_zero():
+			_float_at.call_deferred(_cosmos, "Welcome back! +%s" % gained.to_display_string(), COLOR_GAIN)
 		state.take_new_milestones()
 		state.check_achievements()
 		state.take_new_achievements()
-		_status_label.text = "Welcome back. You earned %s while away." % gained.to_display_string() if not gained.is_zero() else "Welcome back."
 
 	_shown_log = _target_log()
 	_build_buy_mode_toggle()
 	_build_generator_rows()
 	_build_upgrade_buttons()
 	_build_perk_buttons()
+	_build_achievement_tiles()
+	_build_story_tiles()
+	_build_tabs()
 
 	_prestige_dialog = ConfirmationDialog.new()
 	_prestige_dialog.title = "Collapse into a black hole?"
 	_prestige_dialog.confirmed.connect(_on_prestige_confirmed)
 	add_child(_prestige_dialog)
 
-	_reset_dialog = ConfirmationDialog.new()
-	_reset_dialog.title = "Reset all progress?"
-	_reset_dialog.dialog_text = "This deletes your save, including Dark Matter, perks, milestones and achievements.\nIt cannot be undone."
-	_reset_dialog.confirmed.connect(_on_reset_confirmed)
-	add_child(_reset_dialog)
-
 	_prestige_button.pressed.connect(_on_prestige_pressed)
-	_reset_button.pressed.connect(_reset_dialog.popup_centered)
+	_prestige_button.icon = _load_icon(UI_ICON_DIR + "dark_matter.png")
+	_prestige_button.expand_icon = true
 	_build_guide()
 	_refresh()
 
@@ -148,7 +150,7 @@ func _process(delta: float) -> void:
 	_update_production_pulses(delta)
 	_announce_milestones()
 	_announce_achievements()
-	_currency_label.text = "Stardust: %s" % _shown_currency_text()
+	_currency_label.text = _shown_currency_text()
 	if _refresh_timer >= REFRESH_INTERVAL:
 		_refresh()
 
@@ -210,77 +212,163 @@ func _build_generator_rows() -> void:
 
 		var icon := TextureRect.new()
 		icon.texture = _load_icon(GENERATOR_ICON_DIR + id + ".png")
-		icon.custom_minimum_size = Vector2(48, 48)
+		icon.custom_minimum_size = Vector2(56, 56)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.pivot_offset = Vector2(24, 24)
+		icon.pivot_offset = Vector2(28, 28)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(icon)
 
 		var text_box := VBoxContainer.new()
 		text_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		text_box.add_theme_constant_override("separation", 0)
+		text_box.alignment = BoxContainer.ALIGNMENT_CENTER
+		text_box.add_theme_constant_override("separation", 4)
+		text_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(text_box)
+		var name_row := HBoxContainer.new()
+		name_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		text_box.add_child(name_row)
 		var label := Label.new()
-		text_box.add_child(label)
-		var description := Label.new()
-		description.text = def.get("description", "")
-		description.add_theme_font_size_override("font_size", 13)
-		description.add_theme_color_override("font_color", Color(0.66, 0.62, 0.76))
-		text_box.add_child(description)
-		row.tooltip_text = def.get("description", "")
+		label.text = def["name"]
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		name_row.add_child(label)
+		var count := Label.new()
+		count.add_theme_color_override("font_color", Color(1, 0.84, 0.55))
+		name_row.add_child(count)
+		# Progress toward this generator's next milestone (which doubles it for good).
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 6)
+		bar.show_percentage = false
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_theme_stylebox_override("background", _flat_box(Color(0.2, 0.17, 0.3)))
+		bar.add_theme_stylebox_override("fill", _flat_box(Color(0.95, 0.75, 0.4)))
+		text_box.add_child(bar)
 
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(260, 44)
+		button.custom_minimum_size = Vector2(170, 44)
+		button.icon = _load_icon(STAR_ICON)
+		button.add_theme_constant_override("icon_max_width", 20)
 		button.pressed.connect(_on_buy_generator_pressed.bind(id))
 		row.add_child(button)
 
 		_generator_list.add_child(row)
-		_generator_rows[id] = {"label": label, "button": button, "icon": icon}
+		_generator_rows[id] = {"row": row, "label": label, "count": count, "bar": bar, "button": button, "icon": icon}
 		_row_timers[id] = 0.0
 
 
 func _build_upgrade_buttons() -> void:
 	_buy_all_button = Button.new()
-	_buy_all_button.text = "Buy all affordable"
+	_buy_all_button.text = "Buy all"
 	_buy_all_button.custom_minimum_size = Vector2(0, 36)
 	_buy_all_button.pressed.connect(_on_buy_all_upgrades_pressed)
 	_upgrade_list.add_child(_buy_all_button)
+	_upgrade_list.move_child(_buy_all_button, 0)
 	for def in _content["upgrades"]:
 		var id: String = def["id"]
 		var button := Button.new()
-		button.custom_minimum_size = Vector2(0, 44)
-		button.tooltip_text = def.get("description", "")
-		button.icon = _load_icon(UPGRADE_BADGE_DIR + _upgrade_kind(def) + ".png")
-		button.add_theme_constant_override("icon_max_width", 32)
+		button.custom_minimum_size = Vector2(96, 96)
+		button.tooltip_text = "%s\n%s" % [def["name"], def.get("description", "")]
+		button.icon = _upgrade_icon(def)
+		button.expand_icon = true
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		button.add_theme_font_size_override("font_size", 15)
+		button.add_theme_color_override("icon_disabled_color", Color(0.45, 0.42, 0.5))
 		button.pressed.connect(_on_buy_upgrade_pressed.bind(id))
 		button.visible = false
-		_upgrade_list.add_child(button)
+		var badge := TextureRect.new()
+		badge.texture = _load_icon(UPGRADE_BADGE_DIR + _upgrade_kind(def) + ".png")
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		badge.size = Vector2(26, 26)
+		badge.position = Vector2(66, 4)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		button.add_child(badge)
+		_upgrade_grid.add_child(button)
 		_upgrade_buttons[id] = button
-	_show_bought_button = Button.new()
-	_show_bought_button.flat = true
-	_show_bought_button.pressed.connect(func() -> void:
-		_show_bought = not _show_bought
-		_refresh())
-	_upgrade_list.add_child(_show_bought_button)
+
+
+## An upgrade tile shows the generator it boosts; all-generator and finale ones show their badge.
+func _upgrade_icon(def: Dictionary) -> Texture2D:
+	var target: String = def.get("target", GameState.ALL_GENERATORS)
+	if target == GameState.ALL_GENERATORS or def.get("type", "") == "finale":
+		return _load_icon(UPGRADE_BADGE_DIR + _upgrade_kind(def) + ".png")
+	return _load_icon(GENERATOR_ICON_DIR + target + ".png")
+
+
+## Achievements as a wall of pictures: dark until unlocked, details in the tooltip.
+func _build_achievement_tiles() -> void:
+	for def in _content["achievements"]:
+		var tile := TextureRect.new()
+		tile.texture = _achievement_icon(def)
+		tile.custom_minimum_size = Vector2(56, 56)
+		tile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tile.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tile.mouse_filter = Control.MOUSE_FILTER_STOP
+		_achievement_grid.add_child(tile)
+		_achievement_tiles[def["id"]] = tile
+
+
+func _achievement_icon(def: Dictionary) -> Texture2D:
+	if def.has("generator"):
+		return _load_icon(GENERATOR_ICON_DIR + def["generator"] + ".png")
+	match def.get("type", ""):
+		"collapses", "dark_matter":
+			return _load_icon(UI_ICON_DIR + "dark_matter.png")
+		"upgrades_bought":
+			return _load_icon(UPGRADE_BADGE_DIR + "tier.png")
+		"milestones":
+			return _load_icon(UPGRADE_BADGE_DIR + "global.png")
+		"finished":
+			return _load_icon(UPGRADE_BADGE_DIR + "finale.png")
+	return _load_icon(STAR_ICON)
+
+
+## The story as a gallery of paintings; locked chapters stay dark so players see more is coming.
+func _build_story_tiles() -> void:
+	for index in _content["story"].size():
+		var chapter: Dictionary = _content["story"][index]
+		var tile := Button.new()
+		tile.custom_minimum_size = Vector2(200, 140)
+		tile.icon = _load_icon(STORY_DIR + chapter["id"] + ".jpg")
+		tile.expand_icon = true
+		tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tile.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.add_theme_color_override("icon_disabled_color", Color(0.12, 0.1, 0.18))
+		tile.pressed.connect(func() -> void: _show_story(chapter))
+		_story_grid.add_child(tile)
+		_story_tiles.append(tile)
+
+
+func _build_tabs() -> void:
+	_tabs.add_theme_constant_override("icon_max_width", 24)
+	var tabs := [
+		["Upgrades", UPGRADE_BADGE_DIR + "tier.png"],
+		["Awards", STAR_ICON],
+		["Story", UI_ICON_DIR + "story.png"],
+		["Dark Matter", UI_ICON_DIR + "dark_matter.png"],
+	]
+	for index in tabs.size():
+		_tabs.set_tab_title(index, tabs[index][0])
+		_tabs.set_tab_icon(index, _load_icon(tabs[index][1]))
+
 
 func _build_perk_buttons() -> void:
-	_tabs.set_tab_title(_perk_list.get_parent().get_index(), "Dark Matter")
 	_perk_balance_label = Label.new()
-	_perk_balance_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_perk_balance_label.custom_minimum_size = Vector2(360, 0)
+	_perk_balance_label.add_theme_color_override("font_color", Color(0.8, 0.7, 1.0))
 	_perk_list.add_child(_perk_balance_label)
 	for def in _content["perks"]:
 		var id: String = def["id"]
 		var button := Button.new()
 		button.custom_minimum_size = Vector2(0, 52)
 		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.tooltip_text = def["description"]
 		button.pressed.connect(_on_buy_perk_pressed.bind(id))
 		_perk_list.add_child(button)
 		_perk_buttons[id] = button
 
 
-## The hint banner under the stats line, and a "How to play" button by Reset.
 func _build_guide() -> void:
 	var panel := PanelContainer.new()
 	var row := HBoxContainer.new()
@@ -292,45 +380,58 @@ func _build_guide() -> void:
 	_guide_label.add_theme_color_override("font_color", Color(0.98, 0.88, 0.6))
 	row.add_child(_guide_label)
 	var hide := Button.new()
-	hide.text = "Hide guide"
+	hide.text = "Hide"
 	hide.flat = true
+	hide.add_theme_color_override("font_color", Color(0.6, 0.56, 0.7))
 	hide.pressed.connect(func() -> void:
 		state.hide_guide()
 		_refresh())
 	row.add_child(hide)
-	_stats_label.add_sibling(panel)
+	_top_bar.add_sibling(panel)
 	_guide_banner = panel
 
 	var rules := AcceptDialog.new()
 	rules.title = "How to play"
 	rules.dialog_text = HOW_TO_PLAY
 	add_child(rules)
-	var help := Button.new()
-	help.text = "How to play"
-	help.pressed.connect(rules.popup_centered)
-	_reset_button.add_sibling(help)
-	_reset_button.get_parent().move_child(help, _reset_button.get_index())
 
-	var chapters := PopupMenu.new()
-	chapters.id_pressed.connect(func(index: int) -> void: _show_story(_content["story"][index]))
-	add_child(chapters)
-	var story := Button.new()
-	story.text = "Story"
-	story.pressed.connect(func() -> void:
-		chapters.clear()
-		for index in _content["story"].size():
-			var chapter: Dictionary = _content["story"][index]
-			if _story_unlocked(chapter):
-				chapters.add_item(chapter["title"], index)
-		chapters.popup_centered())
-	help.add_sibling(story)
+	_dm_box = HBoxContainer.new()
+	var dm_icon := TextureRect.new()
+	dm_icon.texture = _load_icon(UI_ICON_DIR + "dark_matter.png")
+	dm_icon.custom_minimum_size = Vector2(36, 36)
+	dm_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	dm_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_dm_box.add_child(dm_icon)
+	_dm_label = Label.new()
+	_dm_label.add_theme_font_size_override("font_size", 22)
+	_dm_label.add_theme_color_override("font_color", Color(0.8, 0.7, 1.0))
+	_dm_box.add_child(_dm_label)
+	_top_bar.add_child(_dm_box)
 
-	var menu := Button.new()
-	menu.text = "Main menu"
-	menu.pressed.connect(func() -> void:
+	_top_bar.add_child(_icon_button("help.png", "How to play", rules.popup_centered))
+	_top_bar.add_child(_icon_button("home.png", "Save and go to the main menu", func() -> void:
 		_save()
-		get_tree().change_scene_to_file("res://scenes/title.tscn"))
-	_reset_button.add_sibling(menu)
+		get_tree().change_scene_to_file("res://scenes/title.tscn")))
+
+
+func _flat_box(color: Color) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = color
+	box.set_corner_radius_all(3)
+	return box
+
+
+func _icon_button(icon_file: String, tooltip: String, action: Callable) -> TextureButton:
+	var button := TextureButton.new()
+	button.texture_normal = _load_icon(UI_ICON_DIR + icon_file)
+	button.ignore_texture_size = true
+	button.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	button.custom_minimum_size = Vector2(52, 52)
+	button.tooltip_text = tooltip
+	button.mouse_entered.connect(func() -> void: button.modulate = Color(1.25, 1.2, 1.0))
+	button.mouse_exited.connect(func() -> void: button.modulate = Color.WHITE)
+	button.pressed.connect(action)
+	return button
 
 
 ## A chapter unlocks with its achievement; the first one ("") is always open.
@@ -348,7 +449,7 @@ func _show_story(chapter: Dictionary, celebrate := false) -> void:
 func _refresh_guide() -> void:
 	var text := Guide.current_text(state)
 	_guide_banner.visible = not text.is_empty()
-	_guide_label.text = "Next: " + text
+	_guide_label.text = text
 	var target := _guide_target_for(Guide.current_id(state))
 	if target == _guide_target:
 		return
@@ -388,7 +489,6 @@ func _on_buy_generator_pressed(id: String) -> void:
 	var cost_text: String = state.bulk_cost(id, amount).to_display_string()
 	var button: Button = _generator_rows[id]["button"]
 	if state.buy_many(id, amount):
-		_status_label.text = "Bought %d %s." % [amount, _generator_name(id)]
 		_play("buy")
 		_squash(button)
 		_float_at(_generator_rows[id]["label"], "-%s" % cost_text, COLOR_COST)
@@ -404,7 +504,6 @@ func _on_buy_upgrade_pressed(id: String) -> void:
 		_save()
 		_show_ending()
 	elif state.buy_upgrade(id):
-		_status_label.text = "Upgraded: %s." % state.upgrade_def(id)["name"]
 		_play("upgrade")
 		_squash(button)
 		_float_at(button, "Upgraded!", COLOR_GAIN)
@@ -414,7 +513,6 @@ func _on_buy_upgrade_pressed(id: String) -> void:
 func _on_buy_perk_pressed(id: String) -> void:
 	var button: Button = _perk_buttons[id]
 	if state.buy_perk(id):
-		_status_label.text = "Perk bought: %s." % state.perk_def(id)["name"]
 		_play("upgrade")
 		_squash(button)
 		_float_at(button, "Perk!", COLOR_MILESTONE)
@@ -424,7 +522,6 @@ func _on_buy_perk_pressed(id: String) -> void:
 func _on_buy_all_upgrades_pressed() -> void:
 	var bought: int = state.buy_all_affordable_upgrades()
 	if bought > 0:
-		_status_label.text = "Bought %d upgrade%s." % [bought, "" if bought == 1 else "s"]
 		_play("upgrade")
 		_squash(_buy_all_button)
 		_float_at(_buy_all_button, "Upgraded x%d!" % bought, COLOR_GAIN)
@@ -443,7 +540,6 @@ func _on_prestige_pressed() -> void:
 func _on_prestige_confirmed() -> void:
 	var gain: float = state.prestige()
 	if gain > 0.0:
-		_status_label.text = "Collapsed. +%d Dark Matter." % int(gain)
 		_play("collapse")
 		_shake(10.0)
 		_cosmos.pulse(1.0)
@@ -452,18 +548,9 @@ func _on_prestige_confirmed() -> void:
 	_refresh()
 
 
-func _on_reset_confirmed() -> void:
-	if FileAccess.file_exists(save_path):
-		DirAccess.remove_absolute(save_path)
-	state = GameState.new(_content)
-	_status_label.text = "Progress reset."
-	_refresh()
-
-
 func _announce_milestones() -> void:
 	for id in state.take_new_milestones():
 		var milestone_name := _milestone_name(id)
-		_status_label.text = "Milestone reached: %s (production doubled)." % milestone_name
 		_play("milestone")
 		_shake(6.0)
 		_float_at(_cosmos, "Milestone: %s" % milestone_name, COLOR_MILESTONE)
@@ -473,7 +560,6 @@ func _announce_achievements() -> void:
 	var unlocked: Array = state.take_new_achievements()
 	for index in unlocked.size():
 		var achievement_name: String = _find_def(_content["achievements"], unlocked[index]).get("name", unlocked[index])
-		_status_label.text = "Achievement unlocked: %s." % achievement_name
 		# Several can unlock at once, so stack their messages instead of overlapping them.
 		_float_at(_cosmos, "Achievement: %s" % achievement_name, COLOR_GAIN, Vector2(0, 32 * index))
 	if not unlocked.is_empty():
@@ -571,70 +657,104 @@ func _replace_tween(owner_node: Object) -> Tween:
 
 func _refresh() -> void:
 	_refresh_timer = 0.0
-	_currency_label.text = "Stardust: %s" % _shown_currency_text()
+	_currency_label.text = _shown_currency_text()
 	var production: RefCounted = state.production_per_second()
+	_rate_label.text = "+%s / s" % production.to_display_string()
 	var orbit_icons := {}
 	for def in _content["generators"]:
 		if state.owned_count(def["id"]) > 0:
 			orbit_icons[def["id"]] = _generator_rows[def["id"]]["icon"].texture
 	_cosmos.set_generators(orbit_icons)
-	_stats_label.text = "%s/s   |   Run: %s   |   Dark Matter: %d (%d to spend, +%d%% production)   |   Collapses: %d   |   Played: %s" % [
-		production.to_display_string(),
-		state.run_earned.to_display_string(),
-		int(state.dark_matter),
-		int(state.available_dark_matter()),
-		int(round((state.global_multiplier() - 1.0) * 100.0)),
-		state.prestige_count,
-		_duration_text(state.play_seconds),
-	]
 
+	var has_dark_matter: bool = state.prestige_count > 0 or state.dark_matter > 0.0
+	_dm_box.visible = has_dark_matter
+	_dm_label.text = str(int(state.available_dark_matter()))
+	_dm_box.tooltip_text = "Dark Matter: %d (+%d%% production)" % [
+		int(state.dark_matter), int(round((state.global_multiplier() - 1.0) * 100.0))]
+	_tabs.set_tab_hidden(_perk_list.get_parent().get_index(), not has_dark_matter)
+
+	# Show owned generators and the next one to buy; later ones stay hidden until then.
+	var next_shown := false
 	for def in _content["generators"]:
 		var id: String = def["id"]
 		var row: Dictionary = _generator_rows[id]
 		var count: int = state.owned_count(id)
+		row["row"].visible = count > 0 or not next_shown
+		if count == 0:
+			next_shown = true
+		if not row["row"].visible:
+			continue
 		var multiplier: float = state.generator_multiplier(id)
 		var per_second: RefCounted = BigNumber.new(float(def["base_production"]) * multiplier)
-		(row["label"] as Label).text = "%s  x%d  (%s/s each, x%.1f)" % [
-			def["name"],
-			count,
-			per_second.to_display_string(),
-			multiplier,
-		]
+		(row["count"] as Label).text = "x%d" % count if count > 0 else ""
+		row["row"].tooltip_text = "%s\n%s/s each" % [def.get("description", ""), per_second.to_display_string()]
+		var bar: ProgressBar = row["bar"]
+		var milestone := _next_milestone(id)
+		bar.visible = not milestone.is_empty() and count > 0
+		if bar.visible:
+			bar.max_value = float(milestone["owned"])
+			bar.value = float(count)
+			row["row"].tooltip_text += "\nAt %d owned: x%d for good" % [int(milestone["owned"]), int(milestone["multiplier"])]
 		var button: Button = row["button"]
 		var amount := _buy_amount(id)
-		button.text = "Buy %d for %s" % [amount, state.bulk_cost(id, amount).to_display_string()]
+		var cost: String = state.bulk_cost(id, amount).to_display_string()
+		button.text = cost if amount == 1 else "%d for %s" % [amount, cost]
 		button.disabled = not state.can_buy_many(id, amount)
 
 	_refresh_upgrades()
-
-	_milestones_label.text = _milestone_text()
-	_achievements_label.text = _achievement_text()
+	_refresh_achievements()
+	_refresh_story()
 	_refresh_perks()
 	var gain: float = state.prestige_gain()
-	_prestige_button.text = "Collapse into Black Hole (+%d Dark Matter)\nNext Dark Matter at %s run stardust" % [
-		int(gain),
-		state.next_dark_matter_target().to_display_string(),
-	]
+	_prestige_button.visible = state.can_prestige() or state.prestige_count > 0
+	_prestige_button.text = "Collapse  +%d" % int(gain)
+	_prestige_button.tooltip_text = "Collapse into a black hole for Dark Matter.\nNext Dark Matter at %s stardust this run." % state.next_dark_matter_target().to_display_string()
 	_prestige_button.disabled = not state.can_prestige()
 	_refresh_guide()
 
 
+## The lowest milestone this generator has not reached yet, or {} when all are done.
+func _next_milestone(generator_id: String) -> Dictionary:
+	var best := {}
+	for def in _content["milestones"]:
+		if def["generator"] == generator_id and not state.is_milestone_achieved(def["id"]):
+			if best.is_empty() or int(def["owned"]) < int(best["owned"]):
+				best = def
+	return best
+
+
+func _refresh_achievements() -> void:
+	for def in _content["achievements"]:
+		var tile: TextureRect = _achievement_tiles[def["id"]]
+		var unlocked: bool = state.is_achievement_unlocked(def["id"])
+		tile.modulate = Color.WHITE if unlocked else Color(0.22, 0.2, 0.3)
+		tile.tooltip_text = "%s\n%s" % [def["name"], def["description"]]
+		if not unlocked:
+			tile.tooltip_text += "\n%s / %s" % [
+				BigNumber.new(state.achievement_progress(def)).to_display_string(),
+				BigNumber.new(float(def["amount"])).to_display_string()]
+
+
+func _refresh_story() -> void:
+	for index in _story_tiles.size():
+		var chapter: Dictionary = _content["story"][index]
+		var tile: Button = _story_tiles[index]
+		var open := _story_unlocked(chapter)
+		tile.disabled = not open
+		tile.text = chapter["title"] if open else "? ? ?"
+		tile.tooltip_text = "" if open else "Unlocks: " + _find_def(_content["achievements"], chapter["achievement"]).get("description", "")
+
+
 ## Shows buyable upgrades cheapest first, then a few locked ones as a preview.
-## Bought ones are listed last, only when the player asks to see them.
 func _refresh_upgrades() -> void:
 	var shown: Array = state.buyable_upgrades()
 	var locked: Array = []
-	var bought: Array = []
 	for def in _content["upgrades"]:
 		var id: String = def["id"]
-		if state.is_upgrade_purchased(id):
-			bought.append(id)
-		elif not state.is_upgrade_unlocked(id):
+		if not state.is_upgrade_purchased(id) and not state.is_upgrade_unlocked(id):
 			locked.append(id)
 	locked.sort_custom(func(a: String, b: String) -> bool: return state.upgrade_cost(a).cmp(state.upgrade_cost(b)) < 0)
 	shown.append_array(locked.slice(0, LOCKED_PREVIEW))
-	if _show_bought:
-		shown.append_array(bought)
 
 	if shown != _shown_upgrades:
 		_shown_upgrades = shown
@@ -643,8 +763,7 @@ func _refresh_upgrades() -> void:
 		for index in shown.size():
 			var button: Button = _upgrade_buttons[shown[index]]
 			button.visible = true
-			_upgrade_list.move_child(button, index + 1)
-		_upgrade_list.move_child(_show_bought_button, -1)
+			_upgrade_grid.move_child(button, index)
 
 	for id in shown:
 		_refresh_upgrade_button(state.upgrade_def(id))
@@ -654,21 +773,18 @@ func _refresh_upgrades() -> void:
 			any_affordable = true
 			break
 	_buy_all_button.disabled = not any_affordable
-	_show_bought_button.visible = not bought.is_empty()
-	_show_bought_button.text = "%s bought (%d)" % ["Hide" if _show_bought else "Show", bought.size()]
 
 
 func _refresh_upgrade_button(def: Dictionary) -> void:
 	var id: String = def["id"]
 	var button: Button = _upgrade_buttons[id]
-	if state.is_upgrade_purchased(id):
-		button.text = "%s - bought" % def["name"]
-		button.disabled = true
-	elif not state.is_upgrade_unlocked(id):
-		button.text = "%s - %s" % [def["name"], _requirement_text(def)]
+	if not state.is_upgrade_unlocked(id):
+		button.text = "Locked"
+		button.tooltip_text = "%s\n%s\n%s" % [def["name"], def.get("description", ""), _requirement_text(def).capitalize()]
 		button.disabled = true
 	else:
-		button.text = "%s - %s" % [def["name"], state.upgrade_cost(id).to_display_string()]
+		button.text = state.upgrade_cost(id).to_display_string()
+		button.tooltip_text = "%s\n%s" % [def["name"], def.get("description", "")]
 		button.disabled = not state.can_buy_upgrade(id)
 
 
@@ -684,51 +800,16 @@ func _requirement_text(def: Dictionary) -> String:
 
 
 func _refresh_perks() -> void:
-	_perk_balance_label.text = (
-		"%d Dark Matter to spend. Spending it does not lower its production bonus.\n"
-		+ "Perks are permanent."
-	) % int(state.available_dark_matter())
+	_perk_balance_label.text = "%d Dark Matter to spend" % int(state.available_dark_matter())
 	for def in _content["perks"]:
 		var id: String = def["id"]
 		var button: Button = _perk_buttons[id]
 		if state.is_perk_purchased(id):
-			button.text = "%s - owned\n%s" % [def["name"], def["description"]]
+			button.text = "%s  (owned)\n%s" % [def["name"], def["description"]]
 			button.disabled = true
 		else:
-			button.text = "%s - %d Dark Matter\n%s" % [def["name"], int(def["cost"]), def["description"]]
+			button.text = "%s  ·  %d\n%s" % [def["name"], int(def["cost"]), def["description"]]
 			button.disabled = not state.can_buy_perk(id)
-
-
-func _milestone_text() -> String:
-	var lines: Array[String] = ["Kept after a collapse:"]
-	for def in _content["milestones"]:
-		var id: String = def["id"]
-		if state.is_milestone_achieved(id):
-			lines.append("[done] %s - %s x%d" % [def["name"], _generator_name(def["generator"]), int(def["multiplier"])])
-		else:
-			lines.append("%s - %s %d/%d owned" % [
-				def["name"],
-				_generator_name(def["generator"]),
-				state.owned_count(def["generator"]),
-				int(def["owned"]),
-			])
-	return "\n".join(lines)
-
-
-func _achievement_text() -> String:
-	var defs: Array = _content["achievements"]
-	var lines: Array[String] = ["Unlocked %d of %d:" % [state.achieved_achievements.size(), defs.size()]]
-	for def in defs:
-		if state.is_achievement_unlocked(def["id"]):
-			lines.append("[done] %s - %s" % [def["name"], def["description"]])
-		else:
-			lines.append("%s - %s (%s/%s)" % [
-				def["name"],
-				def["description"],
-				BigNumber.new(state.achievement_progress(def)).to_display_string(),
-				BigNumber.new(float(def["amount"])).to_display_string(),
-			])
-	return "\n".join(lines)
 
 
 func _duration_text(seconds: float) -> String:
@@ -745,6 +826,7 @@ func _show_ending() -> void:
 	overlay.color = Color(0.08, 0.07, 0.14, 0.92)
 	overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	overlay.z_index = 50
 	add_child(overlay)
 
 	var center := CenterContainer.new()

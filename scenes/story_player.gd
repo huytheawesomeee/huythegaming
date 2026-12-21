@@ -22,6 +22,8 @@ func show_chapter(def: Dictionary, celebrate := false) -> void:
 	color = Color(0.05, 0.04, 0.1, 1.0)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	# Above the orbiting generator icons, which use z_index to pass behind the planet.
+	z_index = 50
 
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

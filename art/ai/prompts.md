@@ -43,3 +43,10 @@ wide cinematic scene, no text." and end "Paper texture, same painterly style as 
 - `title.jpg` (16:9, 2K; `asteroid_miner.jpg`, `planet.jpg`, `background.jpg` as references): Soft watercolor storybook title-screen illustration, no text. Pip on an asteroid at the left holds up a golden spark toward a big peach planet with a probe, a solar panel and a comet orbiting; golden stardust swirls. The right half is calm indigo and violet nebula, left open for the menu.
 - `audio/music/title.mp3` (Google Lyria 3 Pro, 2 min, Dreamy / Electronic / Slow-Med / Cinematic, instrumental): Main menu theme for a cozy watercolor space idle game about a little robot relighting the stars. Gentle, wondrous and hopeful: celesta and music box, soft warm synth pads, harp arpeggios, glockenspiel sparkles, a slow warm melody. Loops smoothly.
 - `audio/music/chapter.mp3` (Google Lyria 3 Pro, 1 min, Funny / Funk / Med-Fast, instrumental): Funny, quirky, bouncy celebration tune for unlocking a story chapter: pizzicato strings, boingy synth bass, kazoo-like lead, xylophone and toy piano, handclaps, slide whistle. The game plays its first 12 seconds.
+
+Menu icons (1:1, `planet.jpg` as the style reference), in `ui/`, same opening and
+ending as the generator icons:
+- `story.jpg`: an old open storybook with glowing golden pages and a few stars floating up from it.
+- `help.jpg`: a small brass compass with a glowing golden star as its needle.
+- `home.jpg`: a tiny cozy round house with a warm glowing window, sitting on a little floating rock.
+- `dark_matter.jpg`: a swirling deep violet and indigo orb of dark matter with a thin glowing purple ring around it.
