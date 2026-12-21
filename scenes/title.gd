@@ -14,6 +14,8 @@ var _delete_slot := 0
 
 func _ready() -> void:
 	_content = Content.load_all()
+	# The game was called Cosmic Incremental; its saves lived in a folder of that name.
+	SaveSystem.import_legacy_saves(OS.get_user_data_dir().get_base_dir().path_join("Cosmic Incremental"), "user://")
 
 	var background := TextureRect.new()
 	background.texture = load("res://art/sprites/title.jpg")
@@ -39,7 +41,7 @@ func _ready() -> void:
 	add_child(column)
 
 	var title := Label.new()
-	title.text = "Cosmic Incremental"
+	title.text = "Rekindle"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.add_theme_font_size_override("font_size", 52)
 	title.add_theme_color_override("font_color", Color(1, 0.84, 0.55))

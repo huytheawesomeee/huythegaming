@@ -1,6 +1,6 @@
-# Cosmic Incremental
+# Rekindle
 
-A 2D cosmic incremental game for Steam, made in Godot 4.4.1. Full plan: [docs/PLAN.md](docs/PLAN.md).
+A cozy idle game for Steam: Pip the robot relights a fading universe. Made in Godot 4.4.1. Full plan: [docs/PLAN.md](docs/PLAN.md).
 
 ## Status
 
@@ -12,7 +12,7 @@ A 2D cosmic incremental game for Steam, made in Godot 4.4.1. Full plan: [docs/PL
 1. Install Godot 4.4.1 (standard build, not .NET).
 2. Open this folder in the editor and press F5. Mouse only.
 
-The game opens on a title screen with three save slots (`user://save.json`, `save_2.json`, `save_3.json` in Godot's user data folder; slot 1 is the old single save). "Main menu" in game saves and returns there. "Reset progress" in game, or "Delete" on the title screen, deletes a slot after a confirmation.
+The game opens on a title screen with three save slots (`user://save.json`, `save_2.json`, `save_3.json` in Godot's user data folder; slot 1 is the old single save). Saves from before the rename (the "Cosmic Incremental" user folder) are copied over on first start. "Main menu" in game saves and returns there. "Reset progress" in game, or "Delete" on the title screen, deletes a slot after a confirmation.
 
 ## Run the tests
 
@@ -43,7 +43,7 @@ Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `P
 ## Common changes
 
 - **Balance or content:** edit `data/*.json`. No code change needed.
-- **Windows build:** install the Godot 4.4.1 export templates, then run `godot --headless --path . --export-release "Windows Desktop" build/windows/CosmicIncremental.exe`. The result is one `.exe`, unsigned, so Windows SmartScreen warns on first run.
+- **Windows build:** install the Godot 4.4.1 export templates, then run `godot --headless --path . --export-release "Windows Desktop" build/windows/Rekindle.exe`. The result is one `.exe`, unsigned, so Windows SmartScreen warns on first run.
 - **Art or sound:** edit the generator script and re-run it. For AI art, put the new JPG in `art/ai/` under the same name, note its prompt in `art/ai/prompts.md`, and run `python3 scripts/import_ai_art.py`. The Steam page must disclose the AI-generated art.
 - **Balance report:** `python3 scripts/balance_sim.py > docs/balance.md` simulates up to the Big Bang (`--no-perks` to compare, `--runs N` to stop early). Update `docs/balance_notes.md` if the findings change.
 - **New test:** create `tests/test_<name>.gd` extending `res://tests/test_case.gd`. Add methods named `test_*` that use `assert_true`, `assert_eq` or `assert_near`.

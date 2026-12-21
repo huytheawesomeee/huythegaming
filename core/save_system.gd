@@ -19,6 +19,20 @@ const DEFAULT_PATH := "user://save.json"
 const SLOT_COUNT := 3
 
 
+## Copies slot saves from old_dir into new_dir, never overwriting one that
+## exists. Returns how many were copied.
+static func import_legacy_saves(old_dir: String, new_dir: String) -> int:
+	var copied := 0
+	for slot in range(1, SLOT_COUNT + 1):
+		var file_name := slot_path(slot).get_file()
+		var source := old_dir.path_join(file_name)
+		var target := new_dir.path_join(file_name)
+		if FileAccess.file_exists(source) and not FileAccess.file_exists(target):
+			if DirAccess.copy_absolute(source, target) == OK:
+				copied += 1
+	return copied
+
+
 ## Save file for slot 1..SLOT_COUNT. Slot 1 is the old single save, so it still loads.
 static func slot_path(slot: int) -> String:
 	return DEFAULT_PATH if slot == 1 else "user://save_%d.json" % slot

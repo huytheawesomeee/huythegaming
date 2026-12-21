@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="Cosmic Incremental"
-config/description="A cosmic incremental game for Steam."
+config/name="Rekindle"
+config/description="A cozy idle game: help Pip the robot relight a fading universe."
 config/features=PackedStringArray("4.4", "GL Compatibility")
 run/main_scene="res://scenes/title.tscn"
 

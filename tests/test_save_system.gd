@@ -213,3 +213,30 @@ func test_slot_paths() -> void:
 	for slot in range(1, SaveSystem.SLOT_COUNT + 1):
 		paths[SaveSystem.slot_path(slot)] = true
 	assert_eq(paths.size(), SaveSystem.SLOT_COUNT, "each slot has its own file")
+
+
+func test_import_legacy_saves_copies_without_overwriting() -> void:
+	var old_dir := "user://legacy_old"
+	var new_dir := "user://legacy_new"
+	DirAccess.make_dir_recursive_absolute(old_dir)
+	DirAccess.make_dir_recursive_absolute(new_dir)
+	for dir in [old_dir, new_dir]:
+		for slot in [1, 2, 3]:
+			DirAccess.remove_absolute(dir.path_join(SaveSystem.slot_path(slot).get_file()))
+	_write_to(old_dir.path_join(SaveSystem.slot_path(1).get_file()), "old1")
+	_write_to(old_dir.path_join(SaveSystem.slot_path(2).get_file()), "old2")
+	_write_to(new_dir.path_join(SaveSystem.slot_path(2).get_file()), "new2")
+	assert_eq(SaveSystem.import_legacy_saves(old_dir, new_dir), 1, "only the missing slot is copied")
+	assert_eq(FileAccess.get_file_as_string(new_dir.path_join(SaveSystem.slot_path(1).get_file())), "old1", "slot 1 copied")
+	assert_eq(FileAccess.get_file_as_string(new_dir.path_join(SaveSystem.slot_path(2).get_file())), "new2", "slot 2 kept")
+	assert_eq(SaveSystem.import_legacy_saves(old_dir, new_dir), 0, "second run copies nothing")
+	for dir in [old_dir, new_dir]:
+		for slot in [1, 2, 3]:
+			DirAccess.remove_absolute(dir.path_join(SaveSystem.slot_path(slot).get_file()))
+		DirAccess.remove_absolute(dir)
+
+
+func _write_to(path: String, text: String) -> void:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string(text)
+	file.close()
