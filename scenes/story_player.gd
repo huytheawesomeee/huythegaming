@@ -1,6 +1,6 @@
 extends ColorRect
 ## Full-screen overlay that shows one story chapter: its title, a looping
-## animated painting (art/story/<id>.ogv) and its text. "Continue" closes it.
+## animated painting (art/story/<id>.ogv, over its still <id>.jpg) and its text. "Continue" closes it.
 ## A newly unlocked chapter also plays a short celebration tune.
 
 const VIDEO_DIR := "res://art/story/"
@@ -39,15 +39,24 @@ func show_chapter(def: Dictionary, celebrate := false) -> void:
 	title.add_theme_color_override("font_color", Color(1, 0.84, 0.55))
 	box.add_child(title)
 
+	# The still painting sits under the clip, so the chapter still shows a picture if video can't play.
+	var frame := TextureRect.new()
+	frame.custom_minimum_size = Vector2(640, 360)
+	frame.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	frame.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	var still: String = VIDEO_DIR + def["id"] + ".jpg"
+	if ResourceLoader.exists(still):
+		frame.texture = load(still)
+	box.add_child(frame)
 	var path: String = VIDEO_DIR + def["id"] + ".ogv"
 	if ResourceLoader.exists(path):
 		var video := VideoStreamPlayer.new()
 		video.stream = load(path)
-		video.custom_minimum_size = Vector2(640, 360)
+		video.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		video.expand = true
 		video.loop = true
 		video.autoplay = true
-		box.add_child(video)
+		frame.add_child(video)
 
 	var text := Label.new()
 	text.text = def["text"]
