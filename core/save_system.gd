@@ -78,7 +78,12 @@ static func save_game(state, saved_at: float, path: String = DEFAULT_PATH) -> bo
 	if file == null:
 		return false
 	file.store_string(JSON.stringify(to_dict(state, saved_at)))
+	var write_error := file.get_error()
 	file.close()
+	# A short write (disk full) must never replace the good save.
+	if write_error != OK:
+		DirAccess.remove_absolute(temp_path)
+		return false
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(path)
 	return DirAccess.rename_absolute(temp_path, path) == OK
@@ -88,6 +93,9 @@ static func save_game(state, saved_at: float, path: String = DEFAULT_PATH) -> bo
 ## Returns {"state": GameState, "saved_at": float}, or an empty Dictionary if
 ## there is no save, it is unreadable, or its version is unsupported.
 static func load_game(path: String, content: Dictionary) -> Dictionary:
+	# A crash between removing the old save and renaming the new one leaves only the temp file.
+	if not FileAccess.file_exists(path) and FileAccess.file_exists(path + ".tmp"):
+		path += ".tmp"
 	if not FileAccess.file_exists(path):
 		return {}
 	var parsed = JSON.parse_string(FileAccess.get_file_as_string(path))

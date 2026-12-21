@@ -4,6 +4,7 @@ extends Control
 
 const Content = preload("res://core/content.gd")
 const SaveSystem = preload("res://core/save_system.gd")
+const GameState = preload("res://core/game_state.gd")
 const MAIN_SCENE := "res://scenes/main.tscn"
 
 var _content: Dictionary
@@ -70,6 +71,7 @@ func _ready() -> void:
 	_delete_dialog.dialog_text = "This deletes everything in the slot. It cannot be undone."
 	_delete_dialog.confirmed.connect(func() -> void:
 		DirAccess.remove_absolute(SaveSystem.slot_path(_delete_slot))
+		DirAccess.remove_absolute(SaveSystem.slot_path(_delete_slot) + ".tmp")
 		_build_slots())
 	add_child(_delete_dialog)
 
@@ -90,7 +92,9 @@ func _build_slots() -> void:
 		info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.custom_minimum_size = Vector2(200, 0)
-		info.text = "Slot %d\n%s" % [slot, slot_summary(loaded["state"]) if not loaded.is_empty() else "Empty"]
+		var unreadable := loaded.is_empty() and FileAccess.file_exists(SaveSystem.slot_path(slot))
+		var summary := "Can't read this save. A new game keeps a copy of it." if unreadable else "Empty"
+		info.text = "Slot %d\n%s" % [slot, slot_summary(loaded["state"]) if not loaded.is_empty() else summary]
 		row.add_child(info)
 
 		var play := Button.new()
@@ -116,8 +120,7 @@ func slot_summary(state) -> String:
 	for def in _content["story"]:
 		if def["achievement"] == "" or def["achievement"] in state.achieved_achievements:
 			chapter = def["title"]
-	var minutes := int(state.play_seconds / 60.0)
-	var played := "%dh %02dm" % [minutes / 60, minutes % 60]
+	var played := GameState.duration_text(state.play_seconds)
 	var line := "%s stardust  ·  %d collapses  ·  %s played" % [
 		state.total_earned.to_display_string(), state.prestige_count, played]
 	return line + "\nChapter: %s%s" % [chapter, "  ·  Finished!" if state.finished else ""]

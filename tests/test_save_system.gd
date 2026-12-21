@@ -251,3 +251,15 @@ func _write_to(path: String, text: String) -> void:
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	file.store_string(text)
 	file.close()
+
+
+func test_leftover_temp_file_is_loaded() -> void:
+	var path := "user://test_leftover.json"
+	var state: RefCounted = GameState.new(_content())
+	state.star_shards = 42
+	assert_true(SaveSystem.save_game(state, 1.0, path), "saved")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".tmp"))
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(path), ProjectSettings.globalize_path(path + ".tmp"))
+	var loaded := SaveSystem.load_game(path, _content())
+	assert_eq(loaded.get("state", null) != null and loaded["state"].star_shards == 42, true, "temp file used when the save is missing")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".tmp"))

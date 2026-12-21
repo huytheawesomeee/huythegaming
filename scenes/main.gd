@@ -123,6 +123,9 @@ func _ready() -> void:
 
 	var loaded := SaveSystem.load_game(save_path, _content)
 	if loaded.is_empty():
+		# Keep a save we can't read (damaged, or from a newer version) instead of autosaving over it.
+		if FileAccess.file_exists(save_path):
+			DirAccess.rename_absolute(save_path, save_path + ".broken")
 		state = GameState.new(_content)
 		_show_story.call_deferred(_content["story"][0])
 	else:
@@ -741,7 +744,7 @@ func _announce_milestones() -> void:
 func _announce_achievements() -> void:
 	var unlocked: Array = state.take_new_achievements()
 	for index in unlocked.size():
-		var achievement_name: String = _find_def(_content["achievements"], unlocked[index]).get("name", unlocked[index])
+		var achievement_name: String = GameState.find_def(_content["achievements"], unlocked[index]).get("name", unlocked[index])
 		# Several can unlock at once, so stack their messages instead of overlapping them.
 		_float_at(_cosmos, "Achievement: %s" % achievement_name, COLOR_GAIN, Vector2(0, 32 * index))
 	if not unlocked.is_empty():
@@ -788,12 +791,12 @@ func _update_production_pulses(delta: float) -> void:
 			_pulse_icon(_generator_rows[id]["icon"])
 			_cosmos.send_stardust(id)
 
-	var per_second: RefCounted = state.production_per_second()
-	if per_second.is_zero():
-		return
 	_cosmos_timer += delta
-	if _cosmos_timer >= 1.0:
-		_cosmos_timer -= 1.0
+	if _cosmos_timer < 1.0:
+		return
+	_cosmos_timer -= 1.0
+	var per_second: RefCounted = state.production_per_second()
+	if not per_second.is_zero():
 		_cosmos.pulse(0.5)
 		_cosmos.show_gain("+%s" % per_second.to_display_string())
 
@@ -950,7 +953,7 @@ func _refresh_story() -> void:
 		var open := _story_unlocked(chapter)
 		tile.disabled = not open
 		tile.text = chapter["title"] if open else "? ? ?"
-		tile.tooltip_text = "" if open else "Unlocks: " + _find_def(_content["achievements"], chapter["achievement"]).get("description", "")
+		tile.tooltip_text = "" if open else "Unlocks: " + GameState.find_def(_content["achievements"], chapter["achievement"]).get("description", "")
 
 
 ## Shows buyable upgrades cheapest first, then a few locked ones as a preview.
@@ -1020,13 +1023,6 @@ func _refresh_perks() -> void:
 			button.disabled = not state.can_buy_perk(id)
 
 
-func _duration_text(seconds: float) -> String:
-	var minutes := int(seconds / 60.0)
-	if minutes < 60:
-		return "%dm" % minutes
-	return "%dh %02dm" % [minutes / 60, minutes % 60]
-
-
 ## The ending: a full-screen card over the game. "Keep playing" closes it, and
 ## the game carries on as before.
 func _show_ending() -> void:
@@ -1067,7 +1063,7 @@ func _show_ending() -> void:
 
 	var stats := Label.new()
 	stats.text = "Time played: %s\nCollapses: %d\nStardust gathered: %s\nAchievements: %d of %d" % [
-		_duration_text(state.play_seconds),
+		GameState.duration_text(state.play_seconds),
 		state.prestige_count,
 		state.total_earned.to_display_string(),
 		state.achieved_achievements.size(),
@@ -1118,11 +1114,5 @@ func _generator_name(id: String) -> String:
 
 
 func _milestone_name(id: String) -> String:
-	return _find_def(_content["milestones"], id).get("name", id)
+	return GameState.find_def(_content["milestones"], id).get("name", id)
 
-
-func _find_def(defs: Array, id: String) -> Dictionary:
-	for def in defs:
-		if def["id"] == id:
-			return def
-	return {}

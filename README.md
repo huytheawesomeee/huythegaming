@@ -12,7 +12,7 @@ A cozy idle game for Steam: Pip the robot relights a fading universe. Made in Go
 1. Install Godot 4.4.1 (standard build, not .NET).
 2. Open this folder in the editor and press F5. Mouse only.
 
-The game opens on a title screen with three save slots (`user://save.json`, `save_2.json`, `save_3.json` in Godot's user data folder; slot 1 is the old single save). Saves from before the rename (the "Cosmic Incremental" user folder) are copied over on first start. The house icon in game saves and returns there. "Delete" on the title screen deletes a slot after a confirmation.
+The game opens on a title screen with three save slots (`user://save.json`, `save_2.json`, `save_3.json` in Godot's user data folder; slot 1 is the old single save). Saves from before the rename (the "Cosmic Incremental" user folder) are copied over on first start. The house icon in game saves and returns there. "Delete" on the title screen deletes a slot after a confirmation. A save the game can't read (damaged, or from a newer version) is renamed to `<slot>.broken` instead of being overwritten.
 
 ## Run the tests
 
@@ -20,7 +20,7 @@ The game opens on a title screen with three save slots (`user://save.json`, `sav
 ./scripts/run_tests.sh
 ```
 
-Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `PATH`. Exit code 0 means all tests pass. CI runs the same script on every push and pull request (`.github/workflows/tests.yml`).
+Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `PATH`. Exit code 0 means all tests pass; any `SCRIPT ERROR` in the output also fails the run. CI runs the same script on every push and pull request (`.github/workflows/tests.yml`).
 
 ## Where things are
 

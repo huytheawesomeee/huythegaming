@@ -11,6 +11,8 @@ const SKIPPED_FILES := ["test_runner.gd", "test_case.gd"]
 
 
 func _initialize() -> void:
+	# Wait one frame so the root is ready: scenes a test adds then get _ready() at once.
+	await process_frame
 	var dir := DirAccess.open(TESTS_DIR)
 	if dir == null:
 		printerr("Cannot open %s" % TESTS_DIR)

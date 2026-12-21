@@ -113,7 +113,7 @@ func _init(content: Dictionary = {}) -> void:
 # --- Generators -------------------------------------------------------------
 
 func generator_def(generator_id: String) -> Dictionary:
-	return _find(generators, generator_id)
+	return find_def(generators, generator_id)
 
 
 func owned_count(generator_id: String) -> int:
@@ -207,7 +207,7 @@ func buy(generator_id: String) -> bool:
 # --- Upgrades ---------------------------------------------------------------
 
 func upgrade_def(upgrade_id: String) -> Dictionary:
-	return _find(upgrades, upgrade_id)
+	return find_def(upgrades, upgrade_id)
 
 
 func upgrade_cost(upgrade_id: String) -> RefCounted:
@@ -374,7 +374,7 @@ func check_achievements() -> void:
 ## Unlocks a "secret" achievement the UI detected (a poke, a nap, a golden star).
 ## Returns false if it is unknown, not a secret, or already unlocked.
 func unlock_secret(achievement_id: String) -> bool:
-	var def := _find(achievements, achievement_id)
+	var def := find_def(achievements, achievement_id)
 	if def.get("type", "") != "secret" or is_achievement_unlocked(achievement_id):
 		return false
 	achieved_achievements.append(achievement_id)
@@ -527,15 +527,15 @@ const RARITIES := ["common", "rare", "epic", "legendary"]
 
 
 func companion_def(companion_id: String) -> Dictionary:
-	return _find(companion_defs, companion_id)
+	return find_def(companion_defs, companion_id)
 
 
 func capsule_def(capsule_id: String) -> Dictionary:
-	return _find(capsule_defs, capsule_id)
+	return find_def(capsule_defs, capsule_id)
 
 
 func variant_def(variant_id: String) -> Dictionary:
-	return _find(variant_defs, variant_id)
+	return find_def(variant_defs, variant_id)
 
 
 func companion_level(companion_id: String) -> int:
@@ -631,7 +631,7 @@ func open_capsule(rng: RandomNumberGenerator, capsule_id: String = "star") -> Di
 # --- Dark Matter perks ------------------------------------------------------
 
 func perk_def(perk_id: String) -> Dictionary:
-	return _find(perks, perk_id)
+	return find_def(perks, perk_id)
 
 
 func available_dark_matter() -> float:
@@ -668,6 +668,14 @@ func run_start_stardust() -> float:
 	return starting_stardust + _perk_sum("starting_stardust")
 
 
+## Play time as "12m" or "2h 05m".
+static func duration_text(seconds: float) -> String:
+	var minutes := int(seconds / 60.0)
+	if minutes < 60:
+		return "%dm" % minutes
+	return "%dh %02dm" % [minutes / 60, minutes % 60]
+
+
 # --- Internal ---------------------------------------------------------------
 
 func _earn(amount: RefCounted) -> void:
@@ -692,7 +700,8 @@ func _perk_product(effect: String) -> float:
 	return product
 
 
-func _find(defs: Array, id: String) -> Dictionary:
+## The entry with this id in a content list, or {}.
+static func find_def(defs: Array, id: String) -> Dictionary:
 	for def in defs:
 		if def["id"] == id:
 			return def

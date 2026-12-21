@@ -8,3 +8,31 @@ func test_harness_runs() -> void:
 
 func test_main_scene_exists() -> void:
 	assert_true(ResourceLoader.exists("res://scenes/main.tscn"), "main scene is missing")
+
+
+func test_game_screen_builds() -> void:
+	var path := "user://test_smoke_main.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.save_path = path
+	(Engine.get_main_loop() as SceneTree).root.add_child(main)
+	assert_true(main.state != null, "game state created")
+	assert_true(main._secret_grid != null and main._secret_grid.get_child_count() > 0, "Secrets row built")
+	main._process(1.0)
+	main._refresh()
+	main.queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_unreadable_save_is_kept_aside() -> void:
+	var path := "user://test_smoke_broken.json"
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("{\"version\": 999}")
+	file.close()
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.save_path = path
+	(Engine.get_main_loop() as SceneTree).root.add_child(main)
+	assert_true(FileAccess.file_exists(path + ".broken"), "unreadable save renamed, not overwritten")
+	assert_true(not FileAccess.file_exists(path), "slot is free for the new game")
+	main.queue_free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".broken"))
