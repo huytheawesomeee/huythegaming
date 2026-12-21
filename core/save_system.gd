@@ -10,11 +10,15 @@ extends RefCounted
 ##   4: adds purchased_perks (Dark Matter spent is worked out from their costs)
 ##   5: adds play_seconds, finished
 ##   6: adds guide_step
+##   7: adds star_shards, companions, capsules_opened
+##   8: adds companion_variants
+##   9: adds stats, requests, power_cooldowns, active_challenge, next_challenge,
+##      completed_challenges
 
 const BigNumber = preload("res://core/big_number.gd")
 const GameState = preload("res://core/game_state.gd")
 
-const SAVE_VERSION := 8
+const SAVE_VERSION := 9
 const DEFAULT_PATH := "user://save.json"
 const SLOT_COUNT := 3
 
@@ -42,6 +46,7 @@ const _REQUIRED_KEYS := [
 	"owned", "purchased_upgrades", "achieved_milestones", "achieved_achievements",
 	"purchased_perks", "play_seconds", "finished", "guide_step", "saved_at",
 	"star_shards", "companions", "companion_variants", "capsules_opened",
+	"stats", "requests", "power_cooldowns", "active_challenge", "next_challenge", "completed_challenges",
 ]
 
 
@@ -67,6 +72,12 @@ static func to_dict(state, saved_at: float) -> Dictionary:
 		"companions": state.companions.duplicate(),
 		"companion_variants": state.companion_variant_ids.duplicate(true),
 		"capsules_opened": state.capsules_opened,
+		"stats": state.stats.duplicate(),
+		"requests": state.requests.duplicate(true),
+		"power_cooldowns": state.power_cooldowns.duplicate(),
+		"active_challenge": state.active_challenge,
+		"next_challenge": state.next_challenge,
+		"completed_challenges": state.completed_challenges.duplicate(),
 	}
 
 
@@ -131,6 +142,17 @@ static func load_game(path: String, content: Dictionary) -> Dictionary:
 			if variants.is_empty():
 				variants = [state.variant_defs[0]["id"]]
 			state.companion_variant_ids[id] = variants
+	for key in data["stats"]:
+		state.stats[key] = maxi(0, int(data["stats"][key]))
+	for id in data["power_cooldowns"]:
+		if not state.companion_def(id).is_empty():
+			state.power_cooldowns[id] = maxf(0.0, float(data["power_cooldowns"][id]))
+	state.completed_challenges = _known_ids(data["completed_challenges"], state.challenge_defs)
+	state.active_challenge = String(data["active_challenge"]) if not state.challenge_def(String(data["active_challenge"])).is_empty() else ""
+	state.next_challenge = String(data["next_challenge"]) if not state.challenge_def(String(data["next_challenge"])).is_empty() else ""
+	# Requests from the file replace the ones a new state starts with; fill_requests drops any that can't be finished.
+	state.requests = data["requests"].filter(func(request) -> bool: return typeof(request) == TYPE_DICTIONARY)
+	state.fill_requests()
 	# Spending is recomputed from current perk costs, so a removed perk is refunded.
 	var spent := 0.0
 	for id in state.purchased_perks:
@@ -162,6 +184,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 			data = _migrate_6_to_7(data)
 		elif version == 7:
 			data = _migrate_7_to_8(data)
+		elif version == 8:
+			data = _migrate_8_to_9(data)
 		else:
 			return {}
 		if data.is_empty():
@@ -239,6 +263,17 @@ static func _migrate_7_to_8(data: Dictionary) -> Dictionary:
 	# Friends found before variants existed are Classic; load fills that in.
 	data["companion_variants"] = {}
 	data["version"] = 8
+	return data
+
+
+static func _migrate_8_to_9(data: Dictionary) -> Dictionary:
+	data["stats"] = {}
+	data["requests"] = []
+	data["power_cooldowns"] = {}
+	data["active_challenge"] = ""
+	data["next_challenge"] = ""
+	data["completed_challenges"] = []
+	data["version"] = 9
 	return data
 
 

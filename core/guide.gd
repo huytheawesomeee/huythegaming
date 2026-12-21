@@ -10,7 +10,7 @@ const STEPS := [
 	{"id": "probe", "text": "Buy an Orbital Probe. Each new kind of generator earns much more."},
 	{"id": "milestone", "text": "Own 25 of one generator to reach a milestone: it doubles that generator for good."},
 	{"id": "collapse", "text": "When the Collapse button lights up, press it. You start over, but Dark Matter boosts everything."},
-	{"id": "perk", "text": "Spend Dark Matter on a perk in the Dark Matter tab."},
+	{"id": "perk", "text": "Spend Dark Matter on a perk in the Perks tab."},
 	{"id": "goal", "text": "Your goal: own 5 Quasar Wells and buy The Big Bang to finish the game."},
 ]
 

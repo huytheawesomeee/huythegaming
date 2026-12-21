@@ -90,8 +90,8 @@ corner_radius_bottom_right = 10
 corner_radius_bottom_left = 10
 
 [sub_resource type="StyleBoxFlat" id="tab_selected"]
-content_margin_left = 10.0
-content_margin_right = 10.0
+content_margin_left = 6.0
+content_margin_right = 6.0
 content_margin_top = 6.0
 content_margin_bottom = 6.0
 bg_color = Color(0.12, 0.1, 0.21, 0.95)
@@ -101,8 +101,8 @@ corner_radius_top_left = 8
 corner_radius_top_right = 8
 
 [sub_resource type="StyleBoxFlat" id="tab_unselected"]
-content_margin_left = 10.0
-content_margin_right = 10.0
+content_margin_left = 6.0
+content_margin_right = 6.0
 content_margin_top = 6.0
 content_margin_bottom = 6.0
 bg_color = Color(0.08, 0.07, 0.14, 0.9)
@@ -110,8 +110,8 @@ corner_radius_top_left = 8
 corner_radius_top_right = 8
 
 [sub_resource type="StyleBoxFlat" id="tab_hovered"]
-content_margin_left = 10.0
-content_margin_right = 10.0
+content_margin_left = 6.0
+content_margin_right = 6.0
 content_margin_top = 6.0
 content_margin_bottom = 6.0
 bg_color = Color(0.17, 0.14, 0.3, 1)

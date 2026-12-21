@@ -11,10 +11,11 @@ const STORY_PATH := "res://data/story.json"
 const COMPANIONS_PATH := "res://data/companions.json"
 const CAPSULES_PATH := "res://data/capsules.json"
 const VARIANTS_PATH := "res://data/variants.json"
+const CHALLENGES_PATH := "res://data/challenges.json"
 
 
 ## Returns every content definition as one Dictionary:
-## {"generators", "upgrades", "milestones", "achievements", "perks", "story", "companions", "capsules", "variants": Array, "config": Dictionary}
+## {"generators", "upgrades", "milestones", "achievements", "perks", "story", "companions", "capsules", "variants", "challenges": Array, "config": Dictionary}
 static func load_all() -> Dictionary:
 	return {
 		"generators": _load_array(GENERATORS_PATH),
@@ -26,6 +27,7 @@ static func load_all() -> Dictionary:
 		"companions": _load_array(COMPANIONS_PATH),
 		"capsules": _load_array(CAPSULES_PATH),
 		"variants": _load_array(VARIANTS_PATH),
+		"challenges": _load_array(CHALLENGES_PATH),
 		"config": _load_dict(CONFIG_PATH),
 	}
 

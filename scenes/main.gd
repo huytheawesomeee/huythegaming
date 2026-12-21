@@ -5,6 +5,7 @@ extends Control
 
 const GameState = preload("res://core/game_state.gd")
 const SaveSystem = preload("res://core/save_system.gd")
+const Requests = preload("res://core/requests.gd")
 const Content = preload("res://core/content.gd")
 const BigNumber = preload("res://core/big_number.gd")
 const FloatingText = preload("res://scenes/floating_text.gd")
@@ -47,7 +48,7 @@ Milestones: owning 25 of a generator doubles it for good.
 
 Collapse: when a run has earned enough stardust, the Collapse button lights up. Pressing it resets your generators and upgrades, and gives Dark Matter. Each Dark Matter adds +25% to all production, forever, so the next run goes faster.
 
-Perks (Dark Matter tab) cost Dark Matter but never lower its bonus.
+Perks (Perks tab) cost Dark Matter but never lower its bonus.
 
 Goal: own 5 Quasar Wells, then buy The Big Bang to see the ending. You can keep playing after.
 
@@ -91,6 +92,13 @@ var _friend_tiles: Dictionary = {}
 var _comet_timer := FIRST_COMET_DELAY
 var _idle_time := 0.0
 var _secret_grid: GridContainer
+var _event_timer := 0.0
+## One {"panel", "label", "bar"} per request slot.
+var _request_cards: Array = []
+var _power_bar: HBoxContainer
+var _power_buttons: Dictionary = {}
+var _challenge_buttons: Dictionary = {}
+var _give_up_button: Button
 var _rng := RandomNumberGenerator.new()
 var _dm_label: Label
 ## log10 of the displayed stardust. Moves towards the real value so numbers count up.
@@ -148,6 +156,10 @@ func _ready() -> void:
 	_build_friend_tiles()
 	_build_tabs()
 	_cosmos.planet_poked.connect(_unlock_secret.bind("gentle_please"))
+	_build_requests()
+	_build_power_bar()
+	_build_challenge_buttons()
+	_event_timer = float(_content["config"].get("first_event", 120))
 
 	_prestige_dialog = ConfirmationDialog.new()
 	_prestige_dialog.title = "Collapse into a black hole?"
@@ -171,6 +183,8 @@ func _process(delta: float) -> void:
 	_update_count_up(delta)
 	_update_production_pulses(delta)
 	_update_comets(delta)
+	_update_events(delta)
+	_announce_requests()
 	_idle_time += delta
 	if _idle_time >= NAP_SECONDS:
 		_cosmos.start_nap()
@@ -451,12 +465,14 @@ func _capsule_tint(def: Dictionary) -> Color:
 
 
 func _build_tabs() -> void:
-	_tabs.add_theme_constant_override("icon_max_width", 24)
+	# Five tabs must fit the side panel without scroll arrows.
+	_tabs.add_theme_constant_override("icon_max_width", 20)
+	_tabs.add_theme_font_size_override("font_size", 15)
 	var tabs := [
 		["Upgrades", UPGRADE_BADGE_DIR + "tier.png"],
 		["Awards", STAR_ICON],
 		["Story", UI_ICON_DIR + "story.png"],
-		["Dark Matter", UI_ICON_DIR + "dark_matter.png"],
+		["Perks", UI_ICON_DIR + "dark_matter.png"],
 		["Friends", UI_ICON_DIR + "shard.png"],
 	]
 	for index in tabs.size():
@@ -675,6 +691,11 @@ func _update_comets(delta: float) -> void:
 		return
 	var interval: Array = _content["config"].get("comet_interval", [90, 150])
 	_comet_timer = _rng.randf_range(float(interval[0]), float(interval[1]))
+	_spawn_comet()
+
+
+## One falling star across the space picture; a few are golden.
+func _spawn_comet() -> void:
 	var golden: bool = _rng.randf() < float(_content["config"].get("golden_comet_chance", 0.0))
 	var glow := Color(2.0, 1.5, 0.4) if golden else Color(1.6, 1.6, 1.3)
 	var base := Color(1.35, 1.05, 0.45) if golden else Color.WHITE
@@ -719,11 +740,19 @@ func _on_prestige_pressed() -> void:
 		"You will gain %d Dark Matter (+%d%% production).\n"
 		+ "Generators and upgrades reset. Milestones, perks and achievements are kept."
 	) % [int(gain), int(round(state.dark_matter_bonus_per_unit() * gain * 100.0))]
+	if state.active_challenge != "":
+		var active: Dictionary = state.challenge_def(state.active_challenge)
+		_prestige_dialog.dialog_text += "\nThis finishes the %s challenge: +%d%% production for good." % [active["name"], int(float(active["reward"]) * 100.0)]
+	if state.next_challenge != "":
+		_prestige_dialog.dialog_text += "\nYour next run is the %s challenge." % state.challenge_def(state.next_challenge)["name"]
 	_prestige_dialog.popup_centered()
 
 
 func _on_prestige_confirmed() -> void:
+	var finishing: String = state.active_challenge
 	var gain: float = state.prestige()
+	if gain > 0.0 and finishing != "":
+		_float_at(_cosmos, "Challenge complete: %s!" % state.challenge_def(finishing)["name"], COLOR_GAIN, Vector2(0, 36))
 	if gain > 0.0:
 		_play("collapse")
 		_shake(10.0)
@@ -731,6 +760,237 @@ func _on_prestige_confirmed() -> void:
 		_float_at(_cosmos, "+%d Dark Matter" % int(gain), COLOR_MILESTONE)
 		_save()
 	_refresh()
+
+
+# --- Pip's requests, friend powers, events, challenges ---------------------
+
+## Three small cards under the space picture, one per open request.
+func _build_requests() -> void:
+	var strip := HBoxContainer.new()
+	strip.add_theme_constant_override("separation", 8)
+	_cosmos.get_parent().add_child(strip)
+	_cosmos.get_parent().move_child(strip, _cosmos.get_index() + 1)
+	for i in Requests.SLOTS:
+		var panel := PanelContainer.new()
+		panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		panel.tooltip_text = "Pip's request: finish it for %d Star Shards." % int(state.shard_rewards.get("request", 0))
+		var box := VBoxContainer.new()
+		box.add_theme_constant_override("separation", 4)
+		panel.add_child(box)
+		var label := Label.new()
+		label.add_theme_font_size_override("font_size", 14)
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size = Vector2(120, 0)
+		box.add_child(label)
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size = Vector2(0, 6)
+		bar.show_percentage = false
+		bar.max_value = 1.0
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		bar.add_theme_stylebox_override("background", _flat_box(Color(0.2, 0.17, 0.3)))
+		bar.add_theme_stylebox_override("fill", _flat_box(Color(0.6, 0.82, 1.0)))
+		box.add_child(bar)
+		strip.add_child(panel)
+		_request_cards.append({"panel": panel, "label": label, "bar": bar})
+
+
+func _refresh_requests() -> void:
+	for i in _request_cards.size():
+		var card: Dictionary = _request_cards[i]
+		card["panel"].visible = i < state.requests.size()
+		if card["panel"].visible:
+			card["label"].text = Requests.text(state, state.requests[i])
+			card["bar"].value = Requests.progress(state, state.requests[i])
+
+
+func _announce_requests() -> void:
+	var done: Array = state.take_new_requests()
+	if done.is_empty():
+		return
+	_play("upgrade")
+	_float_at(_cosmos, "Request done! +%d Star Shards" % (int(state.shard_rewards.get("request", 0)) * done.size()), Color(0.7, 0.88, 1.0), Vector2(0, -32))
+	_refresh()
+
+
+## Friend portraits in the corner of the space picture; click one to use its power.
+func _build_power_bar() -> void:
+	_power_bar = HBoxContainer.new()
+	_power_bar.add_theme_constant_override("separation", 6)
+	_power_bar.z_index = 6
+	_cosmos.add_child(_power_bar)
+	_power_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_power_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
+
+
+func _refresh_powers() -> void:
+	var ids: Array = []
+	for def in _content["companions"]:
+		if state.companion_level(def["id"]) > 0 and def.has("power"):
+			ids.append(def["id"])
+	if ids != _power_buttons.keys():
+		for button in _power_buttons.values():
+			button.queue_free()
+		_power_buttons.clear()
+		for id in ids:
+			var button := Button.new()
+			button.icon = _load_icon(COMPANION_DIR + id + ".png")
+			button.expand_icon = true
+			button.custom_minimum_size = Vector2(52, 52)
+			button.pressed.connect(_on_power_pressed.bind(id))
+			# The countdown sits on top of the portrait; as button text it would squeeze the icon away.
+			var wait_label := Label.new()
+			wait_label.name = "Wait"
+			wait_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			wait_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			wait_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			wait_label.add_theme_font_size_override("font_size", 16)
+			wait_label.add_theme_constant_override("outline_size", 6)
+			wait_label.add_theme_color_override("font_outline_color", Color(0.08, 0.06, 0.15))
+			button.add_child(wait_label)
+			_power_bar.add_child(button)
+			_power_buttons[id] = button
+	for id in ids:
+		var button: Button = _power_buttons[id]
+		var power: Dictionary = state.companion_def(id)["power"]
+		var wait: float = state.power_cooldown(id)
+		button.disabled = not state.can_use_power(id)
+		(button.get_node("Wait") as Label).text = "%d" % ceili(wait) if wait > 0.0 else ""
+		button.modulate = Color.WHITE if not button.disabled else Color(0.6, 0.6, 0.7)
+		button.tooltip_text = "%s: %s
+%s" % [power["name"], _power_text(power),
+			"Friends can't help in the Alone challenge." if state.has_rule("no_friends") else ("Ready!" if wait <= 0.0 else "Ready in %d s" % ceili(wait))]
+
+
+func _power_text(power: Dictionary) -> String:
+	match power["effect"]:
+		"boost":
+			var target: String = "everything" if power["target"] == GameState.ALL_GENERATORS else _generator_name(power["target"])
+			return "%s x%d for %d s" % [target, int(power["multiplier"]), int(power["seconds"])]
+		"stars":
+			return "%d falling stars at once" % int(power["count"])
+		"instant":
+			return "%d minutes of stardust at once" % int(float(power["seconds"]) / 60.0)
+	return ""
+
+
+func _on_power_pressed(id: String) -> void:
+	var power: Dictionary = state.use_power(id)
+	if power.is_empty():
+		return
+	_play("milestone")
+	_cosmos.pulse(1.0)
+	if power["effect"] == "stars":
+		_spawn_stars(int(power["count"]))
+	var message: String = "%s! %s" % [power["name"], _power_text(power)]
+	if power.has("amount"):
+		message = "%s! +%s stardust" % [power["name"], power["amount"].to_display_string()]
+	_float_at(_cosmos, message, COLOR_MILESTONE)
+	_refresh()
+
+
+func _spawn_stars(count: int) -> void:
+	for i in count:
+		get_tree().create_timer(0.7 * i).timeout.connect(_spawn_comet)
+
+
+## Every few minutes something happens in the sky: a meteor shower, a supernova or a rogue planet.
+func _update_events(delta: float) -> void:
+	_event_timer -= delta
+	if _event_timer > 0.0:
+		return
+	var interval: Array = _content["config"].get("event_interval", [180, 300])
+	_event_timer = _rng.randf_range(float(interval[0]), float(interval[1]))
+	match _rng.randi_range(0, 2):
+		0:
+			_float_at(_cosmos, "Meteor shower! Catch the stars!", Color(0.7, 0.88, 1.0))
+			_spawn_stars(6)
+		1:
+			state.add_boost("Supernova", GameState.ALL_GENERATORS, 3.0, 60.0)
+			_play("collapse")
+			_shake(8.0)
+			_cosmos.pulse(2.0)
+			_float_at(_cosmos, "Supernova! Everything x3 for 60 s", COLOR_MILESTONE)
+		2:
+			_spawn_rogue_planet()
+
+
+## A purple planet drifts across; five clicks crack it open for three minutes of stardust.
+func _spawn_rogue_planet() -> void:
+	var planet := TextureButton.new()
+	planet.texture_normal = load("res://art/sprites/planet.png")
+	planet.ignore_texture_size = true
+	planet.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	planet.size = Vector2(90, 90)
+	planet.pivot_offset = planet.size / 2.0
+	planet.modulate = Color(0.75, 0.6, 1.25)
+	planet.z_index = 5
+	planet.tooltip_text = "A rogue planet! Click it 5 times to crack it open."
+	var area: Vector2 = _cosmos.size
+	planet.position = Vector2(area.x + 20.0, _rng.randf_range(10.0, area.y - 100.0))
+	_cosmos.add_child(planet)
+	var drift := create_tween()
+	drift.tween_property(planet, "position:x", -110.0, 20.0)
+	drift.tween_callback(planet.queue_free)
+	_float_at(_cosmos, "A rogue planet drifts by...", Color(0.8, 0.7, 1.0))
+	var hits := [0]
+	planet.pressed.connect(func() -> void:
+		hits[0] += 1
+		_play("buy")
+		var wobble := planet.create_tween()
+		wobble.tween_property(planet, "scale", Vector2(1.2, 0.85), 0.05)
+		wobble.tween_property(planet, "scale", Vector2.ONE, 0.2)
+		if hits[0] < 5:
+			return
+		var amount: RefCounted = state.grant_seconds(180.0)
+		_play("milestone")
+		_float_at(planet, "Cracked! +%s stardust" % amount.to_display_string(), COLOR_GAIN)
+		planet.queue_free()
+		_refresh())
+
+
+## The challenge list at the bottom of the Perks tab.
+func _build_challenge_buttons() -> void:
+	var heading := Label.new()
+	heading.text = "Challenges"
+	heading.theme_type_variation = &"HeadingLabel"
+	heading.add_theme_font_size_override("font_size", 22)
+	_perk_list.add_child(heading)
+	var note := Label.new()
+	note.text = "Pick one for your next run. Collapse at the end of that run to keep its bonus for good."
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.add_theme_color_override("font_color", Color(0.75, 0.72, 0.85))
+	_perk_list.add_child(note)
+	for def in _content["challenges"]:
+		var button := Button.new()
+		button.custom_minimum_size = Vector2(0, 52)
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		button.pressed.connect(func() -> void:
+			state.choose_next_challenge("" if state.next_challenge == def["id"] else def["id"])
+			_refresh())
+		_perk_list.add_child(button)
+		_challenge_buttons[def["id"]] = button
+	_give_up_button = Button.new()
+	_give_up_button.text = "Give up this challenge (no bonus)"
+	_give_up_button.pressed.connect(func() -> void:
+		state.give_up_challenge()
+		_refresh())
+	_perk_list.add_child(_give_up_button)
+
+
+func _refresh_challenges() -> void:
+	for def in _content["challenges"]:
+		var id: String = def["id"]
+		var button: Button = _challenge_buttons[id]
+		var status := "Click to play it next run"
+		if state.completed_challenges.has(id):
+			status = "Done"
+		elif state.active_challenge == id:
+			status = "This run"
+		elif state.next_challenge == id:
+			status = "Next run (click to cancel)"
+		button.text = "%s  ·  +%d%% for good  ·  %s\n%s" % [def["name"], int(float(def["reward"]) * 100.0), status, def["description"]]
+		button.disabled = state.completed_challenges.has(id) or state.active_challenge == id
+	_give_up_button.visible = state.active_challenge != ""
 
 
 func _announce_milestones() -> void:
@@ -845,6 +1105,10 @@ func _refresh() -> void:
 	_currency_label.text = _shown_currency_text()
 	var production: RefCounted = state.production_per_second()
 	_rate_label.text = "+%s / s" % production.to_display_string()
+	for boost in state.boosts:
+		_rate_label.text += "   %s %ds" % [boost["name"], ceili(boost["seconds_left"])]
+	if state.active_challenge != "":
+		_rate_label.text += "   Challenge: %s" % state.challenge_def(state.active_challenge)["name"]
 	var orbit_icons := {}
 	for def in _content["generators"]:
 		if state.owned_count(def["id"]) > 0:
@@ -891,6 +1155,9 @@ func _refresh() -> void:
 	_refresh_story()
 	_refresh_perks()
 	_refresh_friends()
+	_refresh_requests()
+	_refresh_powers()
+	_refresh_challenges()
 	var gain: float = state.prestige_gain()
 	_prestige_button.visible = state.can_prestige() or state.prestige_count > 0
 	_prestige_button.text = "Collapse  +%d" % int(gain)

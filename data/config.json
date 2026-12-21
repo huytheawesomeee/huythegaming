@@ -16,9 +16,12 @@
 		"comet": 1, "golden_comet": 10,
 		"milestone": 2,
 		"achievement": 1,
-		"collapse": 3
+		"collapse": 3,
+		"request": 2
 	},
 	"golden_comet_chance": 0.01,
+	"first_event": 120,
+	"event_interval": [180, 300],
 	"comet_interval": [
 		90,
 		150

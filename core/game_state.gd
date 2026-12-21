@@ -15,6 +15,7 @@ extends RefCounted
 
 const BigNumber = preload("res://core/big_number.gd")
 const Guide = preload("res://core/guide.gd")
+const Requests = preload("res://core/requests.gd")
 
 const TICK_SECONDS := 0.1
 ## Offline progress is capped so a long absence does not trivialise the game.
@@ -57,6 +58,22 @@ var companions: Dictionary = {}
 var companion_variant_ids: Dictionary = {}
 ## Capsules opened so far; every capsule_pity-th one is Rare or better.
 var capsules_opened := 0
+## Lifetime counters for Pip's requests: "stars" caught, "powers" used.
+var stats: Dictionary = {}
+## Pip's open requests (see core/requests.gd).
+var requests: Array = []
+## Companion id -> seconds until its power can be used again.
+var power_cooldowns: Dictionary = {}
+## Timed multipliers from friend powers and events, not saved:
+## {"name", "target" (generator id or "all"), "multiplier", "seconds_left"}.
+var boosts: Array = []
+## Challenge whose rule applies to this run, or "".
+var active_challenge := ""
+## Challenge that starts with the next collapse, or "".
+var next_challenge := ""
+## Challenges finished; each adds its reward to all production for good.
+var completed_challenges: Array = []
+var rng := RandomNumberGenerator.new()
 
 var generators: Array = []
 var upgrades: Array = []
@@ -65,6 +82,7 @@ var achievements: Array = []
 var perks: Array = []
 var companion_defs: Array = []
 var capsule_defs: Array = []
+var challenge_defs: Array = []
 var variant_defs: Array = [{"id": "classic", "name": "Classic", "weight": 1, "boost": 1.0}]
 ## Stardust needed for the first collapse. Each collapse multiplies it by
 ## prestige_threshold_growth, so later runs take about as long as earlier ones.
@@ -82,6 +100,7 @@ var shard_rewards: Dictionary = {"comet": 1, "milestone": 2, "achievement": 1, "
 var _tick_accumulator := 0.0
 var _new_milestones: Array = []
 var _new_achievements: Array = []
+var _new_requests: Array = []
 
 
 ## content is the Dictionary from Content.load_all().
@@ -93,6 +112,8 @@ func _init(content: Dictionary = {}) -> void:
 	perks = content.get("perks", [])
 	companion_defs = content.get("companions", [])
 	capsule_defs = content.get("capsules", [{"id": "star", "name": "Star Capsule", "cost": 5}])
+	challenge_defs = content.get("challenges", [])
+	rng.randomize()
 	if not content.get("variants", []).is_empty():
 		variant_defs = content["variants"]
 	var config: Dictionary = content.get("config", {})
@@ -108,6 +129,7 @@ func _init(content: Dictionary = {}) -> void:
 	for def in generators:
 		owned[def["id"]] = 0
 	currency = BigNumber.new(run_start_stardust())
+	fill_requests()
 
 
 # --- Generators -------------------------------------------------------------
@@ -181,6 +203,8 @@ func max_affordable(generator_id: String) -> int:
 func can_buy_many(generator_id: String, count: int) -> bool:
 	if generator_def(generator_id).is_empty() or count <= 0:
 		return false
+	if owned_count(generator_id) == 0 and not can_own_new_kind():
+		return false
 	return currency.cmp(bulk_cost(generator_id, count)) >= 0
 
 
@@ -245,6 +269,11 @@ func is_upgrade_unlocked(upgrade_id: String) -> bool:
 	return true
 
 
+## False in the Small Sky challenge once 3 kinds are owned.
+func can_own_new_kind() -> bool:
+	return not has_rule("three_kinds") or types_owned() < 3
+
+
 ## Number of generator types with at least one owned.
 func types_owned() -> int:
 	var count := 0
@@ -278,7 +307,7 @@ func buy_all_affordable_upgrades() -> int:
 func can_buy_upgrade(upgrade_id: String) -> bool:
 	if upgrade_def(upgrade_id).is_empty() or is_upgrade_purchased(upgrade_id):
 		return false
-	if not is_upgrade_unlocked(upgrade_id):
+	if has_rule("no_upgrades") or not is_upgrade_unlocked(upgrade_id):
 		return false
 	return currency.cmp(upgrade_cost(upgrade_id)) >= 0
 
@@ -368,6 +397,7 @@ func check_achievements() -> void:
 			achieved_achievements.append(id)
 			_new_achievements.append(id)
 			star_shards += int(shard_rewards.get("achievement", 0))
+	_check_requests()
 	advance_guide()
 
 
@@ -420,15 +450,25 @@ func generator_multiplier(generator_id: String) -> float:
 	for def in milestones:
 		if is_milestone_achieved(def["id"]) and def["generator"] == generator_id:
 			factor *= float(def["multiplier"])
-	for def in companion_defs:
-		var level := companion_level(def["id"])
-		if level > 0 and (def["target"] == generator_id or def["target"] == ALL_GENERATORS):
-			factor *= 1.0 + float(def["bonus"]) * level * float(best_variant(def["id"]).get("boost", 1.0))
-	return factor
+	if not has_rule("no_friends"):
+		for def in companion_defs:
+			var level := companion_level(def["id"])
+			if level > 0 and (def["target"] == generator_id or def["target"] == ALL_GENERATORS):
+				factor *= 1.0 + float(def["bonus"]) * level * float(best_variant(def["id"]).get("boost", 1.0))
+	return factor * _boost_product(generator_id)
 
 
 func global_multiplier() -> float:
-	return 1.0 + dark_matter_bonus_per_unit() * dark_matter
+	var factor := (1.0 + dark_matter_bonus_per_unit() * dark_matter) * (1.0 + challenge_bonus()) * _boost_product(ALL_GENERATORS)
+	return factor * 0.5 if has_rule("half_speed") else factor
+
+
+func _boost_product(target: String) -> float:
+	var product := 1.0
+	for boost in boosts:
+		if boost["target"] == target:
+			product *= float(boost["multiplier"])
+	return product
 
 
 ## Production bonus per Dark Matter, including perks.
@@ -451,6 +491,7 @@ func production_per_second() -> RefCounted:
 ## Advances the simulation by real seconds, in whole ticks.
 func advance(seconds: float) -> void:
 	play_seconds += maxf(seconds, 0.0)
+	_run_timers(seconds)
 	_tick_accumulator += seconds
 	# Production cannot change inside advance(), so every whole tick is earned in
 	# one step. This keeps a long frame (minimized window, debugger pause) from
@@ -469,6 +510,8 @@ func offline_cap_seconds() -> float:
 
 ## Adds production for time spent away. Returns the amount gained.
 func apply_offline_progress(elapsed_seconds: float) -> RefCounted:
+	_run_timers(maxf(elapsed_seconds, 0.0))
+	boosts.clear()
 	var capped := clampf(elapsed_seconds, 0.0, offline_cap_seconds())
 	if capped <= 0.0:
 		return BigNumber.new(0.0)
@@ -515,8 +558,14 @@ func prestige() -> float:
 	for def in generators:
 		owned[def["id"]] = 0
 	purchased_upgrades.clear()
+	if active_challenge != "" and not completed_challenges.has(active_challenge):
+		completed_challenges.append(active_challenge)
+	active_challenge = next_challenge
+	next_challenge = ""
+	boosts.clear()
 	_tick_accumulator = 0.0
 	star_shards += int(shard_rewards.get("collapse", 0))
+	fill_requests()
 	check_achievements()
 	return gain
 
@@ -559,6 +608,8 @@ func best_variant(companion_id: String) -> Dictionary:
 func add_shards(source: String) -> int:
 	var amount := int(shard_rewards.get(source, 0))
 	star_shards += amount
+	if source.ends_with("comet"):
+		stats["stars"] = int(stats.get("stars", 0)) + 1
 	return amount
 
 
@@ -626,6 +677,126 @@ func open_capsule(rng: RandomNumberGenerator, capsule_id: String = "star") -> Di
 	if new_variant:
 		companion_variant_ids[id] = owned_variants + [variant]
 	return {"id": id, "level": level, "new": level == 1 and owned_variants.is_empty(), "variant": variant, "new_variant": new_variant}
+
+
+# --- Friend powers and boosts ----------------------------------------------
+
+## True if any friend you have can use a power in this run.
+func has_any_power() -> bool:
+	if has_rule("no_friends"):
+		return false
+	for def in companion_defs:
+		if companion_level(def["id"]) > 0 and def.has("power"):
+			return true
+	return false
+
+
+func power_cooldown(companion_id: String) -> float:
+	return float(power_cooldowns.get(companion_id, 0.0))
+
+
+func can_use_power(companion_id: String) -> bool:
+	return companion_level(companion_id) > 0 and companion_def(companion_id).has("power") \
+		and power_cooldown(companion_id) <= 0.0 and not has_rule("no_friends")
+
+
+## Uses a friend's power. Boosts start here; "instant" adds seconds of production
+## at once; "stars" is left to the UI, which spawns the falling stars. Returns
+## the power's definition plus "amount" for instant stardust, or {} if not ready.
+func use_power(companion_id: String) -> Dictionary:
+	if not can_use_power(companion_id):
+		return {}
+	var power: Dictionary = companion_def(companion_id)["power"].duplicate()
+	power_cooldowns[companion_id] = float(power["cooldown"])
+	stats["powers"] = int(stats.get("powers", 0)) + 1
+	match power["effect"]:
+		"boost":
+			add_boost(power["name"], power["target"], float(power["multiplier"]), float(power["seconds"]))
+		"instant":
+			power["amount"] = grant_seconds(float(power["seconds"]))
+	check_achievements()
+	return power
+
+
+func add_boost(boost_name: String, target: String, multiplier: float, seconds: float) -> void:
+	boosts.append({"name": boost_name, "target": target, "multiplier": multiplier, "seconds_left": seconds})
+
+
+## Adds this many seconds of current production at once. Returns the amount.
+func grant_seconds(seconds: float) -> RefCounted:
+	var amount: RefCounted = production_per_second().mul_float(seconds)
+	_earn(amount)
+	return amount
+
+
+func _run_timers(seconds: float) -> void:
+	for id in power_cooldowns.keys():
+		power_cooldowns[id] = maxf(0.0, float(power_cooldowns[id]) - seconds)
+	for boost in boosts:
+		boost["seconds_left"] -= seconds
+	boosts = boosts.filter(func(boost: Dictionary) -> bool: return boost["seconds_left"] > 0.0)
+
+
+# --- Challenges -------------------------------------------------------------
+
+func challenge_def(challenge_id: String) -> Dictionary:
+	return find_def(challenge_defs, challenge_id)
+
+
+func has_rule(rule: String) -> bool:
+	return active_challenge != "" and challenge_def(active_challenge).get("rule", "") == rule
+
+
+## Extra production from finished challenges, e.g. 0.25 for +25%.
+func challenge_bonus() -> float:
+	var total := 0.0
+	for id in completed_challenges:
+		total += float(challenge_def(id).get("reward", 0.0))
+	return total
+
+
+## Picks the challenge for the next run, or "" for none. Finished ones can't be picked.
+func choose_next_challenge(challenge_id: String) -> bool:
+	if challenge_id != "" and (challenge_def(challenge_id).is_empty() or completed_challenges.has(challenge_id)):
+		return false
+	next_challenge = challenge_id
+	return true
+
+
+## Ends the current challenge without its reward. The run goes on with no rule.
+func give_up_challenge() -> void:
+	active_challenge = ""
+	fill_requests()
+
+
+# --- Pip's requests ---------------------------------------------------------
+
+## Drops requests this run can't finish and tops the list up to Requests.SLOTS.
+func fill_requests() -> void:
+	requests = requests.filter(func(request: Dictionary) -> bool: return Requests.is_possible(self, request))
+	while requests.size() < Requests.SLOTS:
+		var request := Requests.make(self, rng)
+		if request.is_empty():
+			break
+		requests.append(request)
+
+
+## Returns and clears the requests finished since the last call.
+func take_new_requests() -> Array:
+	var result := _new_requests.duplicate()
+	_new_requests.clear()
+	return result
+
+
+func _check_requests() -> void:
+	var done := requests.filter(func(request: Dictionary) -> bool: return Requests.is_done(self, request))
+	if done.is_empty():
+		return
+	for request in done:
+		requests.erase(request)
+		_new_requests.append(request)
+		star_shards += int(shard_rewards.get("request", 0))
+	fill_requests()
 
 
 # --- Dark Matter perks ------------------------------------------------------
