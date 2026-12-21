@@ -16,6 +16,12 @@ const GameState = preload("res://core/game_state.gd")
 
 const SAVE_VERSION := 6
 const DEFAULT_PATH := "user://save.json"
+const SLOT_COUNT := 3
+
+
+## Save file for slot 1..SLOT_COUNT. Slot 1 is the old single save, so it still loads.
+static func slot_path(slot: int) -> String:
+	return DEFAULT_PATH if slot == 1 else "user://save_%d.json" % slot
 
 const _REQUIRED_KEYS := [
 	"currency", "total_earned", "run_earned", "dark_matter", "prestige_count",

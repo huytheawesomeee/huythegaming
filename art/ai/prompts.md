@@ -37,3 +37,9 @@ wide cinematic scene, no text." and end "Paper texture, same painterly style as 
 - `into_the_dark`: Pip falls into a black hole full of ghostly memories of earlier robots and universes. Clip: the disc swirls, Pip drifts in, the ghosts fade in and out.
 - `the_well`: Pip at an ancient stone well where a quasar shines at the galaxy's center. Clip: the jets pulse, the galaxy turns, Pip gazes up.
 - `a_new_dawn`: The Big Bang; Pip, small against the light, holds up its spark. Clip: the light expands, galaxies spin, new stars scatter.
+
+## Title screen and music
+
+- `title.jpg` (16:9, 2K; `asteroid_miner.jpg`, `planet.jpg`, `background.jpg` as references): Soft watercolor storybook title-screen illustration, no text. Pip on an asteroid at the left holds up a golden spark toward a big peach planet with a probe, a solar panel and a comet orbiting; golden stardust swirls. The right half is calm indigo and violet nebula, left open for the menu.
+- `audio/music/title.mp3` (Google Lyria 3 Pro, 2 min, Dreamy / Electronic / Slow-Med / Cinematic, instrumental): Main menu theme for a cozy watercolor space idle game about a little robot relighting the stars. Gentle, wondrous and hopeful: celesta and music box, soft warm synth pads, harp arpeggios, glockenspiel sparkles, a slow warm melody. Loops smoothly.
+- `audio/music/chapter.mp3` (Google Lyria 3 Pro, 1 min, Funny / Funk / Med-Fast, instrumental): Funny, quirky, bouncy celebration tune for unlocking a story chapter: pizzicato strings, boingy synth bass, kazoo-like lead, xylophone and toy piano, handclaps, slide whistle. The game plays its first 12 seconds.

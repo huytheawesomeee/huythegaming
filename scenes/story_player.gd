@@ -1,11 +1,24 @@
 extends ColorRect
 ## Full-screen overlay that shows one story chapter: its title, a looping
 ## animated painting (art/story/<id>.ogv) and its text. "Continue" closes it.
+## A newly unlocked chapter also plays a short celebration tune.
 
 const VIDEO_DIR := "res://art/story/"
+const CELEBRATE_MUSIC := "res://audio/music/chapter.mp3"
+const CELEBRATE_SECONDS := 12.0
 
 
-func show_chapter(def: Dictionary) -> void:
+func show_chapter(def: Dictionary, celebrate := false) -> void:
+	if celebrate and ResourceLoader.exists(CELEBRATE_MUSIC):
+		var music := AudioStreamPlayer.new()
+		music.stream = load(CELEBRATE_MUSIC)
+		add_child(music)
+		music.play()
+		# The track is a minute long; play its opening, then fade out.
+		var fade := create_tween()
+		fade.tween_interval(CELEBRATE_SECONDS)
+		fade.tween_property(music, "volume_db", -40.0, 2.0)
+		fade.tween_callback(music.stop)
 	color = Color(0.05, 0.04, 0.1, 1.0)
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP

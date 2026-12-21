@@ -11,7 +11,8 @@ const FloatingText = preload("res://scenes/floating_text.gd")
 const Guide = preload("res://core/guide.gd")
 const StoryPlayer = preload("res://scenes/story_player.gd")
 
-const SAVE_PATH := "user://save.json"
+## Set by the title screen before this scene enters the tree.
+var save_path := "user://save.json"
 const AUTOSAVE_INTERVAL := 30.0
 const COUNT_UP_SPEED := 6.0
 const SFX_FILES := {
@@ -99,7 +100,7 @@ func _ready() -> void:
 	_content = Content.load_all()
 	_setup_sfx()
 
-	var loaded := SaveSystem.load_game(SAVE_PATH, _content)
+	var loaded := SaveSystem.load_game(save_path, _content)
 	if loaded.is_empty():
 		state = GameState.new(_content)
 		_status_label.text = "Starting a new game."
@@ -324,16 +325,24 @@ func _build_guide() -> void:
 		chapters.popup_centered())
 	help.add_sibling(story)
 
+	var menu := Button.new()
+	menu.text = "Main menu"
+	menu.pressed.connect(func() -> void:
+		_save()
+		get_tree().change_scene_to_file("res://scenes/title.tscn"))
+	_reset_button.add_sibling(menu)
+
 
 ## A chapter unlocks with its achievement; the first one ("") is always open.
 func _story_unlocked(chapter: Dictionary) -> bool:
 	return chapter["achievement"] == "" or chapter["achievement"] in state.achieved_achievements
 
 
-func _show_story(chapter: Dictionary) -> void:
+## celebrate plays the quirky chapter tune: for chapters just unlocked, not replays.
+func _show_story(chapter: Dictionary, celebrate := false) -> void:
 	var player: ColorRect = StoryPlayer.new()
 	add_child(player)
-	player.show_chapter(chapter)
+	player.show_chapter(chapter, celebrate)
 
 
 func _refresh_guide() -> void:
@@ -444,8 +453,8 @@ func _on_prestige_confirmed() -> void:
 
 
 func _on_reset_confirmed() -> void:
-	if FileAccess.file_exists(SAVE_PATH):
-		DirAccess.remove_absolute(SAVE_PATH)
+	if FileAccess.file_exists(save_path):
+		DirAccess.remove_absolute(save_path)
 	state = GameState.new(_content)
 	_status_label.text = "Progress reset."
 	_refresh()
@@ -471,12 +480,12 @@ func _announce_achievements() -> void:
 		_play("milestone")
 	for chapter in _content["story"]:
 		if chapter["achievement"] in unlocked:
-			_show_story(chapter)
+			_show_story(chapter, true)
 
 
 func _save() -> void:
-	if not SaveSystem.save_game(state, Time.get_unix_time_from_system(), SAVE_PATH):
-		push_error("Failed to write save to %s" % SAVE_PATH)
+	if not SaveSystem.save_game(state, Time.get_unix_time_from_system(), save_path):
+		push_error("Failed to write save to %s" % save_path)
 
 
 # --- Feedback ---------------------------------------------------------------

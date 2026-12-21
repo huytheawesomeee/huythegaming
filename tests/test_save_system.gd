@@ -205,3 +205,11 @@ func test_save_overwrites_existing_file() -> void:
 	assert_near(copy.currency.to_float(), 50.0, 0.001, "second save wins")
 	assert_eq(FileAccess.file_exists(TEST_PATH + ".tmp"), false, "temp file removed")
 	_cleanup()
+
+
+func test_slot_paths() -> void:
+	assert_eq(SaveSystem.slot_path(1), SaveSystem.DEFAULT_PATH, "slot 1 keeps the old save")
+	var paths := {}
+	for slot in range(1, SaveSystem.SLOT_COUNT + 1):
+		paths[SaveSystem.slot_path(slot)] = true
+	assert_eq(paths.size(), SaveSystem.SLOT_COUNT, "each slot has its own file")

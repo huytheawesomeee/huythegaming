@@ -3,7 +3,7 @@
 Sources are JPGs on a black background (prompts in art/ai/prompts.md). This cuts
 each object out by flood-filling the black from the edges, so dark parts inside
 an object (a black hole) stay opaque, then crops, softens the edge and resizes.
-Writes art/sprites/planet.png, background.png and generators/<id>.png.
+Writes art/sprites/planet.png, background.png, title.jpg and generators/<id>.png.
 Story clips (art/ai/story/<id>.mp4) become art/story/<id>.ogv, the video format
 Godot plays; this step needs ffmpeg with libtheora.
 Run: python3 scripts/import_ai_art.py
@@ -64,15 +64,19 @@ def main():
     outputs = {
         "planet.png": cut_out(Image.open(SRC / "planet.jpg"), 256),
         "background.png": Image.open(SRC / "background.jpg").convert("RGB").resize((1120, 480), Image.LANCZOS),
+        "title.jpg": Image.open(SRC / "title.jpg").convert("RGB").resize((1920, 1080), Image.LANCZOS),
     }
     for gen_id in GENERATORS:
         outputs[f"generators/{gen_id}.png"] = cut_out(Image.open(SRC / f"{gen_id}.jpg"), 128)
     for name, image in outputs.items():
-        image.save(OUT / name)
+        image.save(OUT / name, **({"quality": 90} if name.endswith(".jpg") else {}))
         print(f"wrote {OUT / name} {image.size}")
     (ROOT / "art" / "story").mkdir(exist_ok=True)
     for clip in sorted((SRC / "story").glob("*.mp4")):
         target = ROOT / "art" / "story" / (clip.stem + ".ogv")
+        # Ogg files differ on every encode, so only convert new or changed clips.
+        if target.exists() and target.stat().st_mtime >= clip.stat().st_mtime:
+            continue
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(clip), "-an",
                         "-c:v", "libtheora", "-q:v", "6", str(target)], check=True)
         print(f"wrote {target}")
