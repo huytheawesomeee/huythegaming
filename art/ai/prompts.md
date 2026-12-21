@@ -22,3 +22,18 @@ background, no text:" and ends "Same painterly watercolor paper texture as the r
 - `pulsar_lathe.jpg`: a spinning cyan pulsar star with two bright beams shooting out from its poles, held in a brass lathe machine with gears.
 - `galactic_engine.jpg`: a spiral galaxy turning like a giant engine wheel, with golden gears and pistons around its rim.
 - `quasar_well.jpg`: a quasar, a dark black hole with a brilliant swirling white-violet accretion disc and two tall bright jets of light, set inside a stone ring well.
+
+## Story chapters
+
+Each chapter is a 16:9 painting (`asteroid_miner.jpg` and `planet.jpg` as references,
+so Pip looks the same) animated into a 5 s clip with MiniMax H3 Max Turbo at 480P,
+using the painting as the start frame. Clips are in `story/<id>.mp4`; chapter text is
+in `data/story.json`. Painting prompts start "Soft watercolor storybook illustration,
+wide cinematic scene, no text." and end "Paper texture, same painterly style as the references."
+
+- `the_last_spark`: Pip sits alone on a cold grey asteroid under a fading universe, one golden spark in its hand. Clip: Pip looks up, the spark pulses, faint stars flicker out.
+- `not_alone`: Pip beside a pile of golden stardust waves at a probe that blinks back; a faint map of dead stars. Clip: Pip waves, the probe blinks, the map shimmers.
+- `kindling`: Pip hammers a cosmic anvil and a new star bursts into light. Clip: the hammer swings, the star flares, sparks fly.
+- `into_the_dark`: Pip falls into a black hole full of ghostly memories of earlier robots and universes. Clip: the disc swirls, Pip drifts in, the ghosts fade in and out.
+- `the_well`: Pip at an ancient stone well where a quasar shines at the galaxy's center. Clip: the jets pulse, the galaxy turns, Pip gazes up.
+- `a_new_dawn`: The Big Bang; Pip, small against the light, holds up its spark. Clip: the light expands, galaxies spin, new stars scatter.

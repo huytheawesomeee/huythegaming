@@ -159,3 +159,13 @@ func test_exactly_one_finale() -> void:
 		if def.get("type", "multiplier") == "finale":
 			finales += 1
 	assert_eq(finales, 1, "one Big Bang")
+
+
+func test_story_chapters_are_valid() -> void:
+	var achievement_ids := _ids(_content["achievements"])
+	assert_eq(_content["story"][0]["achievement"], "", "first chapter opens on a new game")
+	for chapter in _content["story"]:
+		var achievement: String = chapter["achievement"]
+		assert_true(achievement == "" or achievement in achievement_ids, "%s achievement exists" % chapter["id"])
+		assert_true(str(chapter["text"]) != "", "%s has text" % chapter["id"])
+		assert_true(ResourceLoader.exists("res://art/story/%s.ogv" % chapter["id"]), "%s has a video" % chapter["id"])

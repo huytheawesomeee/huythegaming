@@ -9,6 +9,7 @@ const Content = preload("res://core/content.gd")
 const BigNumber = preload("res://core/big_number.gd")
 const FloatingText = preload("res://scenes/floating_text.gd")
 const Guide = preload("res://core/guide.gd")
+const StoryPlayer = preload("res://scenes/story_player.gd")
 
 const SAVE_PATH := "user://save.json"
 const AUTOSAVE_INTERVAL := 30.0
@@ -102,6 +103,7 @@ func _ready() -> void:
 	if loaded.is_empty():
 		state = GameState.new(_content)
 		_status_label.text = "Starting a new game."
+		_show_story.call_deferred(_content["story"][0])
 	else:
 		state = loaded["state"]
 		var elapsed := Time.get_unix_time_from_system() - float(loaded["saved_at"])
@@ -308,6 +310,31 @@ func _build_guide() -> void:
 	_reset_button.add_sibling(help)
 	_reset_button.get_parent().move_child(help, _reset_button.get_index())
 
+	var chapters := PopupMenu.new()
+	chapters.id_pressed.connect(func(index: int) -> void: _show_story(_content["story"][index]))
+	add_child(chapters)
+	var story := Button.new()
+	story.text = "Story"
+	story.pressed.connect(func() -> void:
+		chapters.clear()
+		for index in _content["story"].size():
+			var chapter: Dictionary = _content["story"][index]
+			if _story_unlocked(chapter):
+				chapters.add_item(chapter["title"], index)
+		chapters.popup_centered())
+	help.add_sibling(story)
+
+
+## A chapter unlocks with its achievement; the first one ("") is always open.
+func _story_unlocked(chapter: Dictionary) -> bool:
+	return chapter["achievement"] == "" or chapter["achievement"] in state.achieved_achievements
+
+
+func _show_story(chapter: Dictionary) -> void:
+	var player: ColorRect = StoryPlayer.new()
+	add_child(player)
+	player.show_chapter(chapter)
+
 
 func _refresh_guide() -> void:
 	var text := Guide.current_text(state)
@@ -442,6 +469,9 @@ func _announce_achievements() -> void:
 		_float_at(_cosmos, "Achievement: %s" % achievement_name, COLOR_GAIN, Vector2(0, 32 * index))
 	if not unlocked.is_empty():
 		_play("milestone")
+	for chapter in _content["story"]:
+		if chapter["achievement"] in unlocked:
+			_show_story(chapter)
 
 
 func _save() -> void:

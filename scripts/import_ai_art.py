@@ -4,8 +4,11 @@ Sources are JPGs on a black background (prompts in art/ai/prompts.md). This cuts
 each object out by flood-filling the black from the edges, so dark parts inside
 an object (a black hole) stay opaque, then crops, softens the edge and resizes.
 Writes art/sprites/planet.png, background.png and generators/<id>.png.
+Story clips (art/ai/story/<id>.mp4) become art/story/<id>.ogv, the video format
+Godot plays; this step needs ffmpeg with libtheora.
 Run: python3 scripts/import_ai_art.py
 """
+import subprocess
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
@@ -67,6 +70,12 @@ def main():
     for name, image in outputs.items():
         image.save(OUT / name)
         print(f"wrote {OUT / name} {image.size}")
+    (ROOT / "art" / "story").mkdir(exist_ok=True)
+    for clip in sorted((SRC / "story").glob("*.mp4")):
+        target = ROOT / "art" / "story" / (clip.stem + ".ogv")
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(clip), "-an",
+                        "-c:v", "libtheora", "-q:v", "6", str(target)], check=True)
+        print(f"wrote {target}")
 
 
 if __name__ == "__main__":

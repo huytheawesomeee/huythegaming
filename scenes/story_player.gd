@@ -1,0 +1,48 @@
+extends ColorRect
+## Full-screen overlay that shows one story chapter: its title, a looping
+## animated painting (art/story/<id>.ogv) and its text. "Continue" closes it.
+
+const VIDEO_DIR := "res://art/story/"
+
+
+func show_chapter(def: Dictionary) -> void:
+	color = Color(0.05, 0.04, 0.1, 1.0)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(center)
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", 14)
+	center.add_child(box)
+
+	var title := Label.new()
+	title.text = def["title"]
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.add_theme_font_size_override("font_size", 36)
+	title.add_theme_color_override("font_color", Color(1, 0.84, 0.55))
+	box.add_child(title)
+
+	var path: String = VIDEO_DIR + def["id"] + ".ogv"
+	if ResourceLoader.exists(path):
+		var video := VideoStreamPlayer.new()
+		video.stream = load(path)
+		video.custom_minimum_size = Vector2(640, 360)
+		video.expand = true
+		video.loop = true
+		video.autoplay = true
+		box.add_child(video)
+
+	var text := Label.new()
+	text.text = def["text"]
+	text.custom_minimum_size = Vector2(640, 0)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(text)
+
+	var close := Button.new()
+	close.text = "Continue"
+	close.custom_minimum_size = Vector2(200, 44)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close.pressed.connect(queue_free)
+	box.add_child(close)
