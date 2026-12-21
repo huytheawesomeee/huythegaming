@@ -79,3 +79,15 @@ func test_collapse_and_dark_matter_types_survive_prestige() -> void:
 	state.prestige()
 	assert_eq(state.achieved_achievements.count("collapse_1"), 1, "kept, not duplicated")
 	assert_true(state.is_achievement_unlocked("first"), "achievements are permanent")
+
+
+func test_secrets_unlock_only_through_unlock_secret() -> void:
+	var content := _content()
+	content["achievements"].append({"id": "gentle_please", "name": "Gentle", "type": "secret", "amount": 1, "secret": true})
+	var state: RefCounted = GameState.new(content)
+	state.check_achievements()
+	assert_true(not state.is_achievement_unlocked("gentle_please"), "never unlocks by itself")
+	assert_true(state.unlock_secret("gentle_please"), "unlocks once")
+	assert_true(not state.unlock_secret("gentle_please"), "not twice")
+	assert_true(state.take_new_achievements().has("gentle_please"), "announced")
+	assert_true(not state.unlock_secret("first_light"), "only secret types")

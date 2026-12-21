@@ -168,3 +168,18 @@ func test_real_capsules_and_variants_are_valid() -> void:
 	assert_eq(content["variants"][0]["id"], "classic", "Classic comes first")
 	for capsule in content["capsules"]:
 		assert_true(not state._capsule_pool(capsule).is_empty(), "%s can give a friend" % capsule["id"])
+
+
+func test_secret_companion_waits_for_the_big_bang_and_its_capsule() -> void:
+	var content := _content()
+	content["companions"].append({"id": "old_pip", "name": "Old Pip", "rarity": "legendary", "kind": "maker",
+		"target": "all", "bonus": 0.05, "capsule": "cosmic", "after_finish": true, "weight": 1000.0})
+	content["achievements"].append({"id": "old_friend", "name": "Old Friend", "type": "companion", "companion": "old_pip", "amount": 1})
+	var state: RefCounted = GameState.new(content)
+	state.star_shards = 100
+	assert_eq(state.open_capsule(_rng(), "cosmic").get("id"), "nova", "hidden before the Big Bang")
+	state.finished = true
+	assert_eq(state.open_capsule(_rng(), "makers").get("id"), "bolt", "never in other capsules")
+	assert_eq(state.open_capsule(_rng(), "cosmic").get("id"), "old_pip", "its own weight wins in the Cosmic capsule")
+	state.check_achievements()
+	assert_true(state.is_achievement_unlocked("old_friend"), "finding it unlocks the secret award")

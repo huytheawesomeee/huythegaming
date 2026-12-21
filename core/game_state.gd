@@ -346,6 +346,9 @@ func achievement_progress(def: Dictionary) -> float:
 			return float(prestige_count)
 		"dark_matter":
 			return dark_matter
+		"companion":
+			return 1.0 if companion_level(def["companion"]) > 0 else 0.0
+	# "secret" achievements are only unlocked by unlock_secret().
 	return 0.0
 
 
@@ -366,6 +369,18 @@ func check_achievements() -> void:
 			_new_achievements.append(id)
 			star_shards += int(shard_rewards.get("achievement", 0))
 	advance_guide()
+
+
+## Unlocks a "secret" achievement the UI detected (a poke, a nap, a golden star).
+## Returns false if it is unknown, not a secret, or already unlocked.
+func unlock_secret(achievement_id: String) -> bool:
+	var def := _find(achievements, achievement_id)
+	if def.get("type", "") != "secret" or is_achievement_unlocked(achievement_id):
+		return false
+	achieved_achievements.append(achievement_id)
+	_new_achievements.append(achievement_id)
+	star_shards += int(shard_rewards.get("achievement", 0))
+	return true
 
 
 ## Moves past every guide step already done. Checked with achievements, so it
@@ -551,11 +566,15 @@ func _is_complete(companion_id: String) -> bool:
 	return companion_level(companion_id) >= companion_max_level and companion_variants(companion_id).size() >= variant_defs.size()
 
 
-## Companions this capsule can still give: matching its kind and minimum rarity, not complete.
+## Companions this capsule can still give: matching its kind and minimum rarity, not
+## complete. A secret companion may name the one capsule it drops from, and may wait
+## for the Big Bang.
 func _capsule_pool(capsule: Dictionary) -> Array:
 	var min_rank := RARITIES.find(capsule.get("min_rarity", "common"))
 	return companion_defs.filter(func(def: Dictionary) -> bool:
 		return (not capsule.has("kind") or def.get("kind", "") == capsule["kind"]) \
+			and def.get("capsule", capsule["id"]) == capsule["id"] \
+			and (finished or not def.get("after_finish", false)) \
 			and RARITIES.find(def["rarity"]) >= min_rank and not _is_complete(def["id"]))
 
 
@@ -578,12 +597,14 @@ func open_capsule(rng: RandomNumberGenerator, capsule_id: String = "star") -> Di
 		var better := pool.filter(func(def: Dictionary) -> bool: return def["rarity"] != "common")
 		if not better.is_empty():
 			pool = better
+	# A companion with its own "weight" doesn't share its rarity's weight.
 	var per_rarity := {}
 	for def in pool:
-		per_rarity[def["rarity"]] = int(per_rarity.get(def["rarity"], 0)) + 1
+		if not def.has("weight"):
+			per_rarity[def["rarity"]] = int(per_rarity.get(def["rarity"], 0)) + 1
 	var weights := PackedFloat32Array()
 	for def in pool:
-		weights.append(float(rarity_weights.get(def["rarity"], 1)) / per_rarity[def["rarity"]])
+		weights.append(float(def["weight"]) if def.has("weight") else float(rarity_weights.get(def["rarity"], 1)) / per_rarity[def["rarity"]])
 	var picked: Dictionary = pool[rng.rand_weighted(weights)]
 	var id: String = picked["id"]
 

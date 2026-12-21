@@ -4,7 +4,7 @@ A cozy idle game for Steam: Pip the robot relights a fading universe. Made in Go
 
 ## Status
 
-- **Done:** project setup and tests, core loop, progression (generators, upgrades, milestones, collapse), watercolor art and feedback effects, buy x1/x10/Max, achievements, Dark Matter perks, tiered upgrades, per-generator art, the Big Bang ending, new-player guide, AI-painted art with orbiting generators, dark UI theme, story chapters, title screen with save slots and music, calmer picture-first game screen, Star Capsules with robot friends, capsule types, shiny variants and per-rarity openings.
+- **Done:** project setup and tests, core loop, progression (generators, upgrades, milestones, collapse), watercolor art and feedback effects, buy x1/x10/Max, achievements, Dark Matter perks, tiered upgrades, per-generator art, the Big Bang ending, new-player guide, AI-painted art with orbiting generators, dark UI theme, story chapters, title screen with save slots and music, calmer picture-first game screen, Star Capsules with robot friends, capsule types, shiny variants and per-rarity openings, Fraunces/Nunito fonts, secret easter eggs.
 - **Next:** Steam integration (`steam/` is empty).
 
 ## Run the game
@@ -61,7 +61,7 @@ Set `GODOT=/path/to/Godot_v4.4.1-stable_linux.x86_64` if Godot is not on your `P
 - **Star Shards and capsules:** shards come from falling stars you click on the space picture, milestones, achievements and collapses (amounts in `data/config.json`). In the Friends tab, capsules (`data/capsules.json`) cost shards; some only hold one kind of friend or only Rare and up. Opening one gives a robot friend (`data/companions.json`) or levels one up, and may roll a shiny colour variant (`data/variants.json`) that multiplies that friend's boost. A maxed friend only drops variants it lacks. Friends boost one generator or everything, persist through collapses, and stop dropping at max level. Rarity weights are shared among friends of a rarity; every 10th capsule is Rare or better. No real money. The balance model does not include friends or clicking.
 - **Perks:** spend Dark Matter in the Dark Matter tab on one-time perks (`data/perks.json`). Spending does not lower the production bonus.
 - **Story:** Pip, a small mining robot, relights a dying universe. Each chapter in `data/story.json` is a short animated painting with text. The first plays on a new game; each other one plays when its achievement unlocks, with a short celebration tune. The Story tab is a gallery: unlocked chapters replay, locked ones show dark with what unlocks them.
-- Achievements (`data/achievements.json`) give Star Shards and no other bonus. Their ids are meant to become the Steam API names.
+- Achievements (`data/achievements.json`) give Star Shards and no other bonus. Ones marked `secret` sit in a Secrets row as "???" until found: poke the planet 10 times quickly, leave the game alone 10 minutes so Pip naps, catch a rare golden falling star, or find Old Pip, a secret friend that only drops from Cosmic capsules after the Big Bang (its portrait is the Asteroid Miner faded to sepia by `scripts/import_ai_art.py`). Their ids are meant to become the Steam API names.
 - **Ending:** The Big Bang is a final upgrade (needs Quasar Wells). Buying it shows the ending screen; "Keep playing" carries on. `docs/balance.md` shows when the model reaches it.
 - Offline progress is added on return, capped at 8 hours. Autosave runs every 30 s and on quit.
 

@@ -13,11 +13,12 @@
 		"legendary": 3
 	},
 	"shard_rewards": {
-		"comet": 1,
+		"comet": 1, "golden_comet": 10,
 		"milestone": 2,
 		"achievement": 1,
 		"collapse": 3
 	},
+	"golden_comet_chance": 0.01,
 	"comet_interval": [
 		90,
 		150

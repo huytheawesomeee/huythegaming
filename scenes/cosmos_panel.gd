@@ -8,6 +8,12 @@ const FloatingText = preload("res://scenes/floating_text.gd")
 const PARTICLE_CAP := 14
 const ORBIT_ICON := 56.0
 const DOT_SIZE := 16.0
+## Pokes this close together count as one streak; POKE_STREAK of them is the secret.
+const POKE_GAP := 0.8
+const POKE_STREAK := 10
+
+## Emitted when the planet has been poked POKE_STREAK times in a row.
+signal planet_poked
 
 var _planet: TextureRect
 var _sparkles: CPUParticles2D
@@ -15,6 +21,10 @@ var _star_texture: Texture2D
 ## id -> TextureRect, in the order the generators were added.
 var _orbiters := {}
 var _time := 0.0
+var _pokes := 0
+var _last_poke := -10.0
+var _napper: TextureRect
+var _zzz: Tween
 
 
 func _ready() -> void:
@@ -32,6 +42,8 @@ func _ready() -> void:
 
 	_star_texture = load("res://art/sprites/star.png")
 	_planet = _sprite("res://art/sprites/planet.png", 150)
+	_planet.mouse_filter = Control.MOUSE_FILTER_STOP
+	_planet.gui_input.connect(_on_planet_input)
 
 	_sparkles = CPUParticles2D.new()
 	_sparkles.emitting = false
@@ -147,6 +159,77 @@ func show_gain(text: String) -> void:
 	label.z_index = 3
 	add_child(label)
 	label.show_message(text, _planet_center() - Vector2(0, _planet.size.y * 0.15), Color(0.95, 0.75, 0.3))
+
+
+func _on_planet_input(event: InputEvent) -> void:
+	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
+		return
+	_pokes = _pokes + 1 if _time - _last_poke <= POKE_GAP else 1
+	_last_poke = _time
+	var squish := create_tween()
+	squish.tween_property(_planet, "scale", Vector2(1.12, 0.9), 0.06)
+	squish.tween_property(_planet, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	if _pokes < POKE_STREAK:
+		return
+	_pokes = 0
+	var blush := create_tween()
+	blush.tween_property(_planet, "modulate", Color(1.5, 0.75, 0.8), 0.15)
+	blush.parallel().tween_property(_planet, "rotation", 0.25, 0.08)
+	blush.tween_property(_planet, "rotation", -0.25, 0.12)
+	blush.tween_property(_planet, "rotation", 0.0, 0.1)
+	blush.tween_property(_planet, "modulate", Color.WHITE, 1.2)
+	var label: Label = FloatingText.new()
+	label.z_index = 3
+	add_child(label)
+	label.show_message("Hey!", _planet_center() - Vector2(0, _planet.size.y * 0.6), Color(1.0, 0.6, 0.7))
+	planet_poked.emit()
+
+
+## Pip (the Asteroid Miner icon) dozes off: tilted, dimmed, with "Z"s rising.
+## Returns false if Pip isn't on screen to nap.
+func start_nap() -> bool:
+	if _napper != null or not _orbiters.has("asteroid_miner"):
+		return false
+	_napper = _orbiters["asteroid_miner"]
+	_napper.rotation = 0.45
+	_napper.modulate = Color(0.7, 0.7, 0.85)
+	_zzz = create_tween().set_loops()
+	_zzz.tween_callback(_float_z)
+	_zzz.tween_interval(1.2)
+	return true
+
+
+## Wakes Pip with a stretch. Returns true if Pip was napping.
+func end_nap() -> bool:
+	if _napper == null:
+		return false
+	_zzz.kill()
+	if is_instance_valid(_napper):
+		_napper.modulate = Color.WHITE
+		var stretch := _napper.create_tween()
+		stretch.tween_property(_napper, "rotation", 0.0, 0.2)
+		stretch.tween_property(_napper, "scale", Vector2(0.9, 1.3), 0.15)
+		stretch.tween_property(_napper, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	_napper = null
+	return true
+
+
+func _float_z() -> void:
+	if not is_instance_valid(_napper):
+		return
+	var z := Label.new()
+	z.text = "z" if randf() < 0.5 else "Z"
+	z.theme_type_variation = &"HeadingLabel"
+	z.add_theme_font_size_override("font_size", 28)
+	z.add_theme_color_override("font_color", Color(0.85, 0.9, 1.0))
+	z.add_theme_color_override("font_outline_color", Color(0.12, 0.1, 0.25))
+	z.add_theme_constant_override("outline_size", 6)
+	z.position = Vector2(_napper.size.x * 0.65, -8.0)
+	_napper.add_child(z)
+	var rise := z.create_tween()
+	rise.tween_property(z, "position", z.position + Vector2(18, -34), 1.8)
+	rise.parallel().tween_property(z, "modulate:a", 0.0, 1.8)
+	rise.tween_callback(z.queue_free)
 
 
 func _planet_center() -> Vector2:

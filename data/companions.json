@@ -6,5 +6,6 @@
 	{"id": "wisp", "name": "Wisp", "rarity": "rare", "kind": "explorer", "target": "nebula_siphon", "bonus": 0.3, "description": "Sips nebulae through a curly straw. Nebula Siphons +30% per level."},
 	{"id": "ember", "name": "Ember", "rarity": "rare", "kind": "maker", "target": "star_forge", "bonus": 0.3, "description": "A small, proud blacksmith. Star Forges +30% per level."},
 	{"id": "echo", "name": "Echo", "rarity": "epic", "kind": "explorer", "target": "all", "bonus": 0.05, "description": "An old robot from a universe before this one. All production +5% per level."},
-	{"id": "nova", "name": "Nova", "rarity": "legendary", "kind": "maker", "target": "all", "bonus": 0.1, "description": "A newborn star that chose to be a robot. All production +10% per level."}
+	{"id": "nova", "name": "Nova", "rarity": "legendary", "kind": "maker", "target": "all", "bonus": 0.1, "description": "A newborn star that chose to be a robot. All production +10% per level."},
+	{"id": "old_pip", "name": "Old Pip", "rarity": "legendary", "kind": "maker", "target": "all", "bonus": 0.05, "capsule": "cosmic", "after_finish": true, "weight": 0.4, "description": "Pip, from the universe before this one. It remembers you. All production +5% per level."}
 ]

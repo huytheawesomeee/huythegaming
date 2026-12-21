@@ -5,7 +5,8 @@ each object out by flood-filling the black from the edges, so dark parts inside
 an object (a black hole) stay opaque, then crops, softens the edge and resizes.
 Writes art/sprites/planet.png, background.png, title.jpg, generators/<id>.png
 ui/<name>.png (small menu icons from art/ai/ui/), capsule.png and
-companions/<id>.png (robot friend portraits from art/ai/companions/).
+companions/<id>.png (robot friend portraits from art/ai/companions/; old_pip.png is
+the Asteroid Miner painting faded to sepia).
 Story clips (art/ai/story/<id>.mp4) become art/story/<id>.ogv, the video format
 Godot plays, plus art/story/<id>.jpg, the clip's first frame as a gallery
 thumbnail; this step needs ffmpeg with libtheora.
@@ -14,7 +15,7 @@ Run: python3 scripts/import_ai_art.py
 import subprocess
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageOps
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "art" / "ai"
@@ -62,6 +63,14 @@ def cut_out(image, size):
     return square.resize((size, size), Image.LANCZOS)
 
 
+def old_pip(rgba):
+    """Pip from the universe before: faded to sepia, a little see-through."""
+    sepia = ImageOps.colorize(ImageOps.grayscale(rgba), black="#2a2340", white="#eadcbc").convert("RGBA")
+    faded = Image.blend(rgba, sepia, 0.75)
+    faded.putalpha(rgba.getchannel("A").point(lambda a: a * 9 // 10))
+    return faded
+
+
 def main():
     (OUT / "generators").mkdir(parents=True, exist_ok=True)
     (OUT / "ui").mkdir(exist_ok=True)
@@ -77,6 +86,7 @@ def main():
         outputs["capsule.png"] = cut_out(Image.open(SRC / "capsule.jpg"), 256)
     for portrait in sorted((SRC / "companions").glob("*.jpg")):
         outputs[f"companions/{portrait.stem}.png"] = cut_out(Image.open(portrait), 256)
+    outputs["companions/old_pip.png"] = old_pip(cut_out(Image.open(SRC / "asteroid_miner.jpg"), 256))
     for icon in sorted((SRC / "ui").glob("*.jpg")):
         outputs[f"ui/{icon.stem}.png"] = cut_out(Image.open(icon), 96)
     for name, image in outputs.items():

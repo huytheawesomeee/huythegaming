@@ -100,7 +100,8 @@ func test_starting_stardust_buys_first_generator() -> void:
 
 func test_achievements_are_valid_and_reachable() -> void:
 	var ids := _ids(_content["achievements"])
-	var types := ["total_earned", "owned", "upgrades_bought", "milestones", "collapses", "dark_matter", "finished"]
+	var types := ["total_earned", "owned", "upgrades_bought", "milestones", "collapses", "dark_matter", "finished", "secret", "companion"]
+	var companion_ids := _ids(_content["companions"])
 	for def in _content["achievements"]:
 		var id: String = def["id"]
 		assert_eq(ids.count(id), 1, "unique achievement id %s" % id)
@@ -111,6 +112,8 @@ func test_achievements_are_valid_and_reachable() -> void:
 		assert_true(not String(def.get("description", "")).is_empty(), "%s has a description" % id)
 		if def["type"] == "owned":
 			assert_true(_has_generator(def["generator"]), "%s generator exists" % id)
+		if def["type"] == "companion":
+			assert_true(companion_ids.has(def["companion"]), "%s companion exists" % id)
 		if def["type"] == "upgrades_bought":
 			assert_true(int(def["amount"]) <= _content["upgrades"].size(), "%s is reachable" % id)
 		if def["type"] == "milestones":

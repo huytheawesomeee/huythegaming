@@ -33,6 +33,8 @@ const CAPSULE_ICON := "res://art/sprites/capsule.png"
 ## Seconds before the first falling star, so new players meet one early.
 const FIRST_COMET_DELAY := 30.0
 const COMET_SECONDS := 9.0
+## Seconds with no mouse or key input before Pip naps.
+const NAP_SECONDS := 600.0
 ## The panels and buttons refresh this often. The stardust count-up runs every frame.
 const REFRESH_INTERVAL := 0.1
 ## Locked upgrades shown after the buyable ones, as a preview of what comes next.
@@ -87,6 +89,8 @@ var _shard_label: Label
 var _capsule_buttons: Dictionary = {}
 var _friend_tiles: Dictionary = {}
 var _comet_timer := FIRST_COMET_DELAY
+var _idle_time := 0.0
+var _secret_grid: GridContainer
 var _rng := RandomNumberGenerator.new()
 var _dm_label: Label
 ## log10 of the displayed stardust. Moves towards the real value so numbers count up.
@@ -140,6 +144,7 @@ func _ready() -> void:
 	_build_story_tiles()
 	_build_friend_tiles()
 	_build_tabs()
+	_cosmos.planet_poked.connect(_unlock_secret.bind("gentle_please"))
 
 	_prestige_dialog = ConfirmationDialog.new()
 	_prestige_dialog.title = "Collapse into a black hole?"
@@ -163,11 +168,26 @@ func _process(delta: float) -> void:
 	_update_count_up(delta)
 	_update_production_pulses(delta)
 	_update_comets(delta)
+	_idle_time += delta
+	if _idle_time >= NAP_SECONDS:
+		_cosmos.start_nap()
 	_announce_milestones()
 	_announce_achievements()
 	_currency_label.text = _shown_currency_text()
 	if _refresh_timer >= REFRESH_INTERVAL:
 		_refresh()
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventMouseButton or event is InputEventKey or event is InputEventMouseMotion:
+		_idle_time = 0.0
+		if _cosmos.end_nap():
+			_unlock_secret("let_it_rest")
+
+
+func _unlock_secret(achievement_id: String) -> void:
+	if state.unlock_secret(achievement_id):
+		_save()
 
 
 func _notification(what: int) -> void:
@@ -312,7 +332,25 @@ func _upgrade_icon(def: Dictionary) -> Texture2D:
 
 
 ## Achievements as a wall of pictures: dark until unlocked, details in the tooltip.
+## Secret achievements get their own row under a "Secrets" heading.
 func _build_achievement_tiles() -> void:
+	var grid := _achievement_grid
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 12)
+	grid.get_parent().remove_child(grid)
+	column.add_child(grid)
+	var heading := Label.new()
+	heading.text = "Secrets"
+	heading.theme_type_variation = &"HeadingLabel"
+	heading.add_theme_font_size_override("font_size", 22)
+	column.add_child(heading)
+	_secret_grid = GridContainer.new()
+	_secret_grid.columns = grid.columns
+	_secret_grid.add_theme_constant_override("h_separation", 10)
+	_secret_grid.add_theme_constant_override("v_separation", 10)
+	column.add_child(_secret_grid)
+	$Margin/Root/Columns/Side/Tabs/Achievements.add_child(column)
 	for def in _content["achievements"]:
 		var tile := TextureRect.new()
 		tile.texture = _achievement_icon(def)
@@ -320,7 +358,7 @@ func _build_achievement_tiles() -> void:
 		tile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tile.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		tile.mouse_filter = Control.MOUSE_FILTER_STOP
-		_achievement_grid.add_child(tile)
+		(_secret_grid if def.get("secret", false) else _achievement_grid).add_child(tile)
 		_achievement_tiles[def["id"]] = tile
 
 
@@ -336,6 +374,8 @@ func _achievement_icon(def: Dictionary) -> Texture2D:
 			return _load_icon(UPGRADE_BADGE_DIR + "global.png")
 		"finished":
 			return _load_icon(UPGRADE_BADGE_DIR + "finale.png")
+		"companion":
+			return _load_icon(COMPANION_DIR + def["companion"] + ".png")
 	return _load_icon(STAR_ICON)
 
 
@@ -632,6 +672,9 @@ func _update_comets(delta: float) -> void:
 		return
 	var interval: Array = _content["config"].get("comet_interval", [90, 150])
 	_comet_timer = _rng.randf_range(float(interval[0]), float(interval[1]))
+	var golden: bool = _rng.randf() < float(_content["config"].get("golden_comet_chance", 0.0))
+	var glow := Color(2.0, 1.5, 0.4) if golden else Color(1.6, 1.6, 1.3)
+	var base := Color(1.35, 1.05, 0.45) if golden else Color.WHITE
 	var comet := TextureButton.new()
 	comet.texture_normal = _load_icon(UI_ICON_DIR + "shard.png")
 	comet.ignore_texture_size = true
@@ -639,7 +682,8 @@ func _update_comets(delta: float) -> void:
 	comet.size = Vector2(64, 64)
 	comet.pivot_offset = comet.size / 2.0
 	comet.z_index = 5
-	comet.tooltip_text = "Catch the falling star!"
+	comet.tooltip_text = "A golden star! Make a wish." if golden else "Catch the falling star!"
+	comet.modulate = base
 	var area: Vector2 = _cosmos.size
 	var start := Vector2(-64.0, _rng.randf_range(0.0, area.y * 0.4))
 	var end := Vector2(area.x + 64.0, _rng.randf_range(area.y * 0.5, area.y - 64.0))
@@ -650,13 +694,19 @@ func _update_comets(delta: float) -> void:
 	fly.parallel().tween_property(comet, "rotation", TAU * 2.0, COMET_SECONDS)
 	fly.tween_callback(comet.queue_free)
 	var twinkle := create_tween().set_loops()
-	twinkle.tween_property(comet, "modulate", Color(1.6, 1.6, 1.3), 0.35)
-	twinkle.tween_property(comet, "modulate", Color.WHITE, 0.35)
+	twinkle.tween_property(comet, "modulate", glow, 0.35)
+	twinkle.tween_property(comet, "modulate", base, 0.35)
 	comet.tree_exited.connect(twinkle.kill)
 	comet.pressed.connect(func() -> void:
-		var amount: int = state.add_shards("comet")
-		_play("buy")
-		_float_at(comet, "+%d Star Shard" % amount, Color(0.7, 0.88, 1.0))
+		if golden:
+			var wish: int = state.add_shards("golden_comet")
+			_play("milestone")
+			_float_at(comet, "Wish granted! +%d Star Shards" % wish, COLOR_MILESTONE)
+			_unlock_secret("wish_granted")
+		else:
+			var amount: int = state.add_shards("comet")
+			_play("buy")
+			_float_at(comet, "+%d Star Shard" % amount, Color(0.7, 0.88, 1.0))
 		comet.queue_free()
 		_refresh())
 
@@ -884,7 +934,10 @@ func _refresh_achievements() -> void:
 		var unlocked: bool = state.is_achievement_unlocked(def["id"])
 		tile.modulate = Color.WHITE if unlocked else Color(0.22, 0.2, 0.3)
 		tile.tooltip_text = "%s\n%s" % [def["name"], def["description"]]
-		if not unlocked:
+		if not unlocked and def.get("secret", false):
+			tile.modulate = Color(0.08, 0.07, 0.12)
+			tile.tooltip_text = "???\nA secret. Keep exploring."
+		elif not unlocked:
 			tile.tooltip_text += "\n%s / %s" % [
 				BigNumber.new(state.achievement_progress(def)).to_display_string(),
 				BigNumber.new(float(def["amount"])).to_display_string()]
