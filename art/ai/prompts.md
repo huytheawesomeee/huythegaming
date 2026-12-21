@@ -50,3 +50,17 @@ ending as the generator icons:
 - `help.jpg`: a small brass compass with a glowing golden star as its needle.
 - `home.jpg`: a tiny cozy round house with a warm glowing window, sitting on a little floating rock.
 - `dark_matter.jpg`: a swirling deep violet and indigo orb of dark matter with a thin glowing purple ring around it.
+- `shard.jpg`: a single glowing pale blue and gold star-shaped crystal shard, faceted, with a soft glow.
+
+Star Capsule and robot friends (1:1, `asteroid_miner.jpg` and `planet.jpg` as references).
+`capsule.jpg` uses the icon opening; portraits in `companions/` start "Soft watercolor
+storybook character portrait, single character centered, plain pure black background,
+no text:" and end "...same cute style as the robot in the reference. Same painterly
+watercolor paper texture as the references."
+- `capsule.jpg`: a round glass and brass space capsule, like a little egg-shaped time capsule with riveted copper bands, glowing soft golden light leaking from a seam around its middle, a few sparkles.
+- `bolt.jpg`: a tiny cheerful round copper robot with one big drill arm and a small headlamp, waving.
+- `dot.jpg`: a tiny floating spherical silver robot with a satellite dish antenna and two small solar-panel wings, curious big round eye.
+- `frost.jpg`: a small icy blue robot with a frosted glass dome head and a little scarf, riding a tiny comet with a sparkling ice tail.
+- `ember.jpg`: a sturdy small blacksmith robot made of dark iron with glowing orange furnace belly and a tiny hammer, warm sparks around it.
+- `echo.jpg`: an ancient gentle robot from an older universe, weathered teal and bronze with moss and tiny stars on its shoulders, a long antenna with a softly pulsing light, wise kind eyes, faint ghostly violet glow.
+- `nova.jpg`: a tiny magical robot whose head is a small bright newborn star, white and gold body with flowing light ribbons, radiant golden glow and sparkles all around.

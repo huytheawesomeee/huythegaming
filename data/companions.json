@@ -1,0 +1,8 @@
+[
+	{"id": "bolt", "name": "Bolt", "rarity": "common", "target": "asteroid_miner", "bonus": 0.25, "description": "A tiny drill buddy. Asteroid Miners +25% per level."},
+	{"id": "dot", "name": "Dot", "rarity": "common", "target": "orbital_probe", "bonus": 0.25, "description": "A curious little probe. Orbital Probes +25% per level."},
+	{"id": "frost", "name": "Frost", "rarity": "rare", "target": "comet_harvester", "bonus": 0.3, "description": "Rides comets for fun. Comet Harvesters +30% per level."},
+	{"id": "ember", "name": "Ember", "rarity": "rare", "target": "star_forge", "bonus": 0.3, "description": "A small, proud blacksmith. Star Forges +30% per level."},
+	{"id": "echo", "name": "Echo", "rarity": "epic", "target": "all", "bonus": 0.05, "description": "An old robot from a universe before this one. All production +5% per level."},
+	{"id": "nova", "name": "Nova", "rarity": "legendary", "target": "all", "bonus": 0.1, "description": "A newborn star that chose to be a robot. All production +10% per level."}
+]

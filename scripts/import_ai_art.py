@@ -4,7 +4,8 @@ Sources are JPGs on a black background (prompts in art/ai/prompts.md). This cuts
 each object out by flood-filling the black from the edges, so dark parts inside
 an object (a black hole) stay opaque, then crops, softens the edge and resizes.
 Writes art/sprites/planet.png, background.png, title.jpg, generators/<id>.png
-and ui/<name>.png (small menu icons from art/ai/ui/).
+ui/<name>.png (small menu icons from art/ai/ui/), capsule.png and
+companions/<id>.png (robot friend portraits from art/ai/companions/).
 Story clips (art/ai/story/<id>.mp4) become art/story/<id>.ogv, the video format
 Godot plays, plus art/story/<id>.jpg, the clip's first frame as a gallery
 thumbnail; this step needs ffmpeg with libtheora.
@@ -64,6 +65,7 @@ def cut_out(image, size):
 def main():
     (OUT / "generators").mkdir(parents=True, exist_ok=True)
     (OUT / "ui").mkdir(exist_ok=True)
+    (OUT / "companions").mkdir(exist_ok=True)
     outputs = {
         "planet.png": cut_out(Image.open(SRC / "planet.jpg"), 256),
         "background.png": Image.open(SRC / "background.jpg").convert("RGB").resize((1120, 480), Image.LANCZOS),
@@ -71,6 +73,10 @@ def main():
     }
     for gen_id in GENERATORS:
         outputs[f"generators/{gen_id}.png"] = cut_out(Image.open(SRC / f"{gen_id}.jpg"), 128)
+    if (SRC / "capsule.jpg").exists():
+        outputs["capsule.png"] = cut_out(Image.open(SRC / "capsule.jpg"), 256)
+    for portrait in sorted((SRC / "companions").glob("*.jpg")):
+        outputs[f"companions/{portrait.stem}.png"] = cut_out(Image.open(portrait), 256)
     for icon in sorted((SRC / "ui").glob("*.jpg")):
         outputs[f"ui/{icon.stem}.png"] = cut_out(Image.open(icon), 96)
     for name, image in outputs.items():

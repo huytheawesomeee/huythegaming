@@ -24,6 +24,9 @@ func _content() -> Dictionary:
 		"achievements": [
 			{"id": "first_light", "name": "First Light", "type": "owned", "generator": "asteroid_miner", "amount": 1},
 		],
+		"companions": [
+			{"id": "bolt", "name": "Bolt", "rarity": "common", "target": "asteroid_miner", "bonus": 0.25},
+		],
 		"config": {"prestige_threshold": 1000.0, "dark_matter_bonus": 0.25},
 	}
 
@@ -161,6 +164,8 @@ func test_migrates_version_two_save() -> void:
 	assert_near(copy.play_seconds, 0.0, 0.0001, "no play time recorded")
 	assert_near(copy.available_dark_matter(), 2.0, 0.0001, "all dark matter available")
 	assert_near(copy.dark_matter, 2.0, 0.0001, "dark matter kept")
+	assert_eq(copy.star_shards, 5, "old saves get one capsule's worth of shards")
+	assert_eq(copy.companions, {}, "no companions yet")
 	copy.check_achievements()
 	assert_eq(copy.achieved_achievements, ["first_light"], "earned ones unlock on the first check")
 	_cleanup()
@@ -168,7 +173,7 @@ func test_migrates_version_two_save() -> void:
 
 func test_unknown_content_ids_are_dropped_on_load() -> void:
 	_write_raw(JSON.stringify({
-		"version": 6,
+		"version": 7,
 		"saved_at": 1.0,
 		"currency": {"m": 1.0, "e": 0},
 		"total_earned": {"m": 1.0, "e": 0},
@@ -183,8 +188,12 @@ func test_unknown_content_ids_are_dropped_on_load() -> void:
 		"play_seconds": 0.0,
 		"finished": false,
 		"guide_step": 0,
+		"star_shards": 3,
+		"companions": {"removed_companion": 2, "bolt": 99},
+		"capsules_opened": 4,
 	}))
 	var copy: RefCounted = SaveSystem.load_game(TEST_PATH, _content())["state"]
+	assert_eq(copy.companions, {"bolt": copy.companion_max_level}, "unknown companion dropped, level clamped")
 	assert_eq(copy.purchased_upgrades, ["sharper_drills"], "only known upgrades kept")
 	assert_eq(copy.achieved_milestones, [], "unknown milestone dropped")
 	assert_eq(copy.achieved_achievements, ["first_light"], "unknown achievement dropped")

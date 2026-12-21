@@ -14,7 +14,7 @@ extends RefCounted
 const BigNumber = preload("res://core/big_number.gd")
 const GameState = preload("res://core/game_state.gd")
 
-const SAVE_VERSION := 6
+const SAVE_VERSION := 7
 const DEFAULT_PATH := "user://save.json"
 const SLOT_COUNT := 3
 
@@ -41,6 +41,7 @@ const _REQUIRED_KEYS := [
 	"currency", "total_earned", "run_earned", "dark_matter", "prestige_count",
 	"owned", "purchased_upgrades", "achieved_milestones", "achieved_achievements",
 	"purchased_perks", "play_seconds", "finished", "guide_step", "saved_at",
+	"star_shards", "companions", "capsules_opened",
 ]
 
 
@@ -62,6 +63,9 @@ static func to_dict(state, saved_at: float) -> Dictionary:
 		"play_seconds": state.play_seconds,
 		"finished": state.finished,
 		"guide_step": state.guide_step,
+		"star_shards": state.star_shards,
+		"companions": state.companions.duplicate(),
+		"capsules_opened": state.capsules_opened,
 	}
 
 
@@ -109,6 +113,11 @@ static func load_game(path: String, content: Dictionary) -> Dictionary:
 	state.play_seconds = float(data["play_seconds"])
 	state.finished = bool(data["finished"])
 	state.guide_step = int(data["guide_step"])
+	state.star_shards = maxi(0, int(data["star_shards"]))
+	state.capsules_opened = maxi(0, int(data["capsules_opened"]))
+	for id in data["companions"]:
+		if not state.companion_def(id).is_empty():
+			state.companions[id] = clampi(int(data["companions"][id]), 1, state.companion_max_level)
 	# Spending is recomputed from current perk costs, so a removed perk is refunded.
 	var spent := 0.0
 	for id in state.purchased_perks:
@@ -136,6 +145,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 			data = _migrate_4_to_5(data)
 		elif version == 5:
 			data = _migrate_5_to_6(data)
+		elif version == 6:
+			data = _migrate_6_to_7(data)
 		else:
 			return {}
 		if data.is_empty():
@@ -197,6 +208,15 @@ static func _migrate_5_to_6(data: Dictionary) -> Dictionary:
 	# Steps the player has already done are skipped by the first advance_guide().
 	data["guide_step"] = 0
 	data["version"] = 6
+	return data
+
+
+static func _migrate_6_to_7(data: Dictionary) -> Dictionary:
+	# A welcome gift: enough shards for one capsule.
+	data["star_shards"] = 5
+	data["companions"] = {}
+	data["capsules_opened"] = 0
+	data["version"] = 7
 	return data
 
 

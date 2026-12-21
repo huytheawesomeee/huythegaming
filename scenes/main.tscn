@@ -139,6 +139,23 @@ layout_mode = 2
 size_flags_horizontal = 3
 theme_override_constants/separation = 8
 
+[node name="Friends" type="ScrollContainer" parent="Margin/Root/Columns/Side/Tabs"]
+visible = false
+layout_mode = 2
+metadata/_tab_index = 4
+
+[node name="List" type="VBoxContainer" parent="Margin/Root/Columns/Side/Tabs/Friends"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Grid" type="GridContainer" parent="Margin/Root/Columns/Side/Tabs/Friends/List"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/h_separation = 10
+theme_override_constants/v_separation = 10
+columns = 3
+
 [node name="PrestigeButton" type="Button" parent="Margin/Root/Columns/Side"]
 custom_minimum_size = Vector2(0, 52)
 layout_mode = 2

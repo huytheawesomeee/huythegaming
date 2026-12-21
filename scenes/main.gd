@@ -10,6 +10,7 @@ const BigNumber = preload("res://core/big_number.gd")
 const FloatingText = preload("res://scenes/floating_text.gd")
 const Guide = preload("res://core/guide.gd")
 const StoryPlayer = preload("res://scenes/story_player.gd")
+const CapsuleOpening = preload("res://scenes/capsule_opening.gd")
 
 ## Set by the title screen before this scene enters the tree.
 var save_path := "user://save.json"
@@ -27,6 +28,11 @@ const UPGRADE_BADGE_DIR := "res://art/sprites/upgrades/"
 const UI_ICON_DIR := "res://art/sprites/ui/"
 const STAR_ICON := "res://art/sprites/star.png"
 const STORY_DIR := "res://art/story/"
+const COMPANION_DIR := "res://art/sprites/companions/"
+const CAPSULE_ICON := "res://art/sprites/capsule.png"
+## Seconds before the first falling star, so new players meet one early.
+const FIRST_COMET_DELAY := 30.0
+const COMET_SECONDS := 9.0
 ## The panels and buttons refresh this often. The stardust count-up runs every frame.
 const REFRESH_INTERVAL := 0.1
 ## Locked upgrades shown after the buyable ones, as a preview of what comes next.
@@ -77,6 +83,11 @@ var _prestige_dialog: ConfirmationDialog
 var _achievement_tiles: Dictionary = {}
 var _story_tiles: Array = []
 var _dm_box: Control
+var _shard_label: Label
+var _capsule_button: Button
+var _friend_tiles: Dictionary = {}
+var _comet_timer := FIRST_COMET_DELAY
+var _rng := RandomNumberGenerator.new()
 var _dm_label: Label
 ## log10 of the displayed stardust. Moves towards the real value so numbers count up.
 var _shown_log := 0.0
@@ -95,6 +106,8 @@ var _buy_mode := 1
 @onready var _upgrade_grid: GridContainer = $Margin/Root/Columns/Side/Tabs/Upgrades/List/Grid
 @onready var _achievement_grid: GridContainer = $Margin/Root/Columns/Side/Tabs/Achievements/Grid
 @onready var _story_grid: GridContainer = $Margin/Root/Columns/Side/Tabs/Story/Grid
+@onready var _friends_list: VBoxContainer = $Margin/Root/Columns/Side/Tabs/Friends/List
+@onready var _friends_grid: GridContainer = $Margin/Root/Columns/Side/Tabs/Friends/List/Grid
 @onready var _tabs: TabContainer = $Margin/Root/Columns/Side/Tabs
 @onready var _perk_list: VBoxContainer = $Margin/Root/Columns/Side/Tabs/DarkMatter/List
 @onready var _prestige_button: Button = $Margin/Root/Columns/Side/PrestigeButton
@@ -125,6 +138,7 @@ func _ready() -> void:
 	_build_perk_buttons()
 	_build_achievement_tiles()
 	_build_story_tiles()
+	_build_friend_tiles()
 	_build_tabs()
 
 	_prestige_dialog = ConfirmationDialog.new()
@@ -148,6 +162,7 @@ func _process(delta: float) -> void:
 		_save()
 	_update_count_up(delta)
 	_update_production_pulses(delta)
+	_update_comets(delta)
 	_announce_milestones()
 	_announce_achievements()
 	_currency_label.text = _shown_currency_text()
@@ -341,6 +356,37 @@ func _build_story_tiles() -> void:
 		_story_tiles.append(tile)
 
 
+## The Friends tab: the capsule button, then every companion (dark until found).
+func _build_friend_tiles() -> void:
+	_capsule_button = Button.new()
+	_capsule_button.icon = _load_icon(CAPSULE_ICON)
+	_capsule_button.expand_icon = true
+	_capsule_button.custom_minimum_size = Vector2(0, 120)
+	_capsule_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_capsule_button.add_theme_font_size_override("font_size", 20)
+	_capsule_button.tooltip_text = "Each capsule wakes a robot friend from an older universe, or levels one up.\nEvery %dth capsule is Rare or better." % state.capsule_pity
+	_capsule_button.pressed.connect(_on_open_capsule_pressed)
+	_friends_list.add_child(_capsule_button)
+	_friends_list.move_child(_capsule_button, 0)
+	for def in _content["companions"]:
+		var tile := VBoxContainer.new()
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tile.mouse_filter = Control.MOUSE_FILTER_STOP
+		var portrait := TextureRect.new()
+		portrait.texture = _load_icon(COMPANION_DIR + def["id"] + ".png")
+		portrait.custom_minimum_size = Vector2(96, 96)
+		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.add_child(portrait)
+		var label := Label.new()
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		tile.add_child(label)
+		_friends_grid.add_child(tile)
+		_friend_tiles[def["id"]] = {"tile": tile, "portrait": portrait, "label": label}
+
+
 func _build_tabs() -> void:
 	_tabs.add_theme_constant_override("icon_max_width", 24)
 	var tabs := [
@@ -348,6 +394,7 @@ func _build_tabs() -> void:
 		["Awards", STAR_ICON],
 		["Story", UI_ICON_DIR + "story.png"],
 		["Dark Matter", UI_ICON_DIR + "dark_matter.png"],
+		["Friends", UI_ICON_DIR + "shard.png"],
 	]
 	for index in tabs.size():
 		_tabs.set_tab_title(index, tabs[index][0])
@@ -407,6 +454,22 @@ func _build_guide() -> void:
 	_dm_label.add_theme_color_override("font_color", Color(0.8, 0.7, 1.0))
 	_dm_box.add_child(_dm_label)
 	_top_bar.add_child(_dm_box)
+
+	var shard_box := HBoxContainer.new()
+	shard_box.tooltip_text = "Star Shards: catch falling stars, reach milestones and achievements, and collapse to earn them. Open capsules in the Friends tab."
+	var shard_icon := TextureRect.new()
+	shard_icon.texture = _load_icon(UI_ICON_DIR + "shard.png")
+	shard_icon.custom_minimum_size = Vector2(36, 36)
+	shard_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shard_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	shard_icon.mouse_filter = Control.MOUSE_FILTER_PASS
+	shard_box.add_child(shard_icon)
+	_shard_label = Label.new()
+	_shard_label.add_theme_font_size_override("font_size", 22)
+	_shard_label.add_theme_color_override("font_color", Color(0.7, 0.88, 1.0))
+	_shard_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	shard_box.add_child(_shard_label)
+	_top_bar.add_child(shard_box)
 
 	_top_bar.add_child(_icon_button("help.png", "How to play", rules.popup_centered))
 	_top_bar.add_child(_icon_button("home.png", "Save and go to the main menu", func() -> void:
@@ -527,6 +590,54 @@ func _on_buy_all_upgrades_pressed() -> void:
 		_float_at(_buy_all_button, "Upgraded x%d!" % bought, COLOR_GAIN)
 	_refresh()
 
+
+func _on_open_capsule_pressed() -> void:
+	var result: Dictionary = state.open_capsule(_rng)
+	if result.is_empty():
+		return
+	_save()
+	_refresh()
+	_play("upgrade")
+	var opening: ColorRect = CapsuleOpening.new()
+	opening.burst.connect(func() -> void: _play("milestone"))
+	add_child(opening)
+	opening.play(result, state.companion_def(result["id"]))
+
+
+## Every so often a falling star (a Star Shard) crosses the space picture; click it to catch it.
+func _update_comets(delta: float) -> void:
+	_comet_timer -= delta
+	if _comet_timer > 0.0:
+		return
+	var interval: Array = _content["config"].get("comet_interval", [90, 150])
+	_comet_timer = _rng.randf_range(float(interval[0]), float(interval[1]))
+	var comet := TextureButton.new()
+	comet.texture_normal = _load_icon(UI_ICON_DIR + "shard.png")
+	comet.ignore_texture_size = true
+	comet.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	comet.size = Vector2(64, 64)
+	comet.pivot_offset = comet.size / 2.0
+	comet.z_index = 5
+	comet.tooltip_text = "Catch the falling star!"
+	var area: Vector2 = _cosmos.size
+	var start := Vector2(-64.0, _rng.randf_range(0.0, area.y * 0.4))
+	var end := Vector2(area.x + 64.0, _rng.randf_range(area.y * 0.5, area.y - 64.0))
+	comet.position = start
+	_cosmos.add_child(comet)
+	var fly := create_tween()
+	fly.tween_property(comet, "position", end, COMET_SECONDS)
+	fly.parallel().tween_property(comet, "rotation", TAU * 2.0, COMET_SECONDS)
+	fly.tween_callback(comet.queue_free)
+	var twinkle := create_tween().set_loops()
+	twinkle.tween_property(comet, "modulate", Color(1.6, 1.6, 1.3), 0.35)
+	twinkle.tween_property(comet, "modulate", Color.WHITE, 0.35)
+	comet.tree_exited.connect(twinkle.kill)
+	comet.pressed.connect(func() -> void:
+		var amount: int = state.add_shards("comet")
+		_play("buy")
+		_float_at(comet, "+%d Star Shard" % amount, Color(0.7, 0.88, 1.0))
+		comet.queue_free()
+		_refresh())
 
 func _on_prestige_pressed() -> void:
 	var gain: float = state.prestige_gain()
@@ -705,6 +816,7 @@ func _refresh() -> void:
 	_refresh_achievements()
 	_refresh_story()
 	_refresh_perks()
+	_refresh_friends()
 	var gain: float = state.prestige_gain()
 	_prestige_button.visible = state.can_prestige() or state.prestige_count > 0
 	_prestige_button.text = "Collapse  +%d" % int(gain)
@@ -712,6 +824,17 @@ func _refresh() -> void:
 	_prestige_button.disabled = not state.can_prestige()
 	_refresh_guide()
 
+
+func _refresh_friends() -> void:
+	_shard_label.text = str(state.star_shards)
+	_capsule_button.text = "Open a Star Capsule\n%d / %d shards" % [state.star_shards, state.capsule_cost]
+	_capsule_button.disabled = not state.can_open_capsule()
+	for def in _content["companions"]:
+		var parts: Dictionary = _friend_tiles[def["id"]]
+		var level: int = state.companion_level(def["id"])
+		parts["portrait"].modulate = Color.WHITE if level > 0 else Color(0.08, 0.07, 0.12)
+		parts["label"].text = "%s  Lv %d" % [def["name"], level] if level > 0 else "?"
+		parts["tile"].tooltip_text = "%s (%s)\n%s" % [def["name"], def["rarity"], def["description"]] if level > 0 else "Not found yet (%s)" % def["rarity"]
 
 ## The lowest milestone this generator has not reached yet, or {} when all are done.
 func _next_milestone(generator_id: String) -> Dictionary:

@@ -2,5 +2,24 @@
 	"starting_stardust": 10,
 	"prestige_threshold": 400000000,
 	"prestige_threshold_growth": 1.8,
-	"dark_matter_bonus": 0.25
+	"dark_matter_bonus": 0.25,
+	"capsule_cost": 5,
+	"capsule_pity": 10,
+	"companion_max_level": 5,
+	"rarity_weights": {
+		"common": 60,
+		"rare": 28,
+		"epic": 9,
+		"legendary": 3
+	},
+	"shard_rewards": {
+		"comet": 1,
+		"milestone": 2,
+		"achievement": 1,
+		"collapse": 3
+	},
+	"comet_interval": [
+		90,
+		150
+	]
 }

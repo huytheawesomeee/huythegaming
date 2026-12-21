@@ -49,12 +49,19 @@ var play_seconds := 0.0
 var guide_step := 0
 ## Achievement ids unlocked. Permanent. Ids double as future Steam API names.
 var achieved_achievements: Array = []
+## Star Shards: earned from comets, milestones, achievements and collapses; opens capsules. Permanent.
+var star_shards := 0
+## Companion id -> level (1 to companion_max_level). Permanent.
+var companions: Dictionary = {}
+## Capsules opened so far; every capsule_pity-th one is Rare or better.
+var capsules_opened := 0
 
 var generators: Array = []
 var upgrades: Array = []
 var milestones: Array = []
 var achievements: Array = []
 var perks: Array = []
+var companion_defs: Array = []
 ## Stardust needed for the first collapse. Each collapse multiplies it by
 ## prestige_threshold_growth, so later runs take about as long as earlier ones.
 var prestige_threshold := 1e8
@@ -62,6 +69,11 @@ var prestige_threshold_growth := 1.0
 var dark_matter_bonus := 0.25
 ## Stardust a new run starts with. Without it, the first generator could never be bought.
 var starting_stardust := 10.0
+var capsule_cost := 5
+var capsule_pity := 10
+var companion_max_level := 5
+var rarity_weights: Dictionary = {"common": 60, "rare": 28, "epic": 9, "legendary": 3}
+var shard_rewards: Dictionary = {"comet": 1, "milestone": 2, "achievement": 1, "collapse": 3}
 
 var _tick_accumulator := 0.0
 var _new_milestones: Array = []
@@ -75,11 +87,17 @@ func _init(content: Dictionary = {}) -> void:
 	milestones = content.get("milestones", [])
 	achievements = content.get("achievements", [])
 	perks = content.get("perks", [])
+	companion_defs = content.get("companions", [])
 	var config: Dictionary = content.get("config", {})
 	prestige_threshold = float(config.get("prestige_threshold", prestige_threshold))
 	prestige_threshold_growth = float(config.get("prestige_threshold_growth", prestige_threshold_growth))
 	dark_matter_bonus = float(config.get("dark_matter_bonus", dark_matter_bonus))
 	starting_stardust = float(config.get("starting_stardust", starting_stardust))
+	capsule_cost = int(config.get("capsule_cost", capsule_cost))
+	capsule_pity = int(config.get("capsule_pity", capsule_pity))
+	companion_max_level = int(config.get("companion_max_level", companion_max_level))
+	rarity_weights = config.get("rarity_weights", rarity_weights)
+	shard_rewards = config.get("shard_rewards", shard_rewards)
 	for def in generators:
 		owned[def["id"]] = 0
 	currency = BigNumber.new(run_start_stardust())
@@ -290,10 +308,11 @@ func _check_milestones() -> void:
 		if owned_count(def["generator"]) >= int(def["owned"]):
 			achieved_milestones.append(id)
 			_new_milestones.append(id)
+			star_shards += int(shard_rewards.get("milestone", 0))
 
 
 # --- Achievements -----------------------------------------------------------
-# No gameplay reward, so they never change the balance.
+# Their only reward is Star Shards.
 
 func is_achievement_unlocked(achievement_id: String) -> bool:
 	return achieved_achievements.has(achievement_id)
@@ -338,6 +357,7 @@ func check_achievements() -> void:
 		if reached:
 			achieved_achievements.append(id)
 			_new_achievements.append(id)
+			star_shards += int(shard_rewards.get("achievement", 0))
 	advance_guide()
 
 
@@ -378,6 +398,10 @@ func generator_multiplier(generator_id: String) -> float:
 	for def in milestones:
 		if is_milestone_achieved(def["id"]) and def["generator"] == generator_id:
 			factor *= float(def["multiplier"])
+	for def in companion_defs:
+		var level := companion_level(def["id"])
+		if level > 0 and (def["target"] == generator_id or def["target"] == ALL_GENERATORS):
+			factor *= 1.0 + float(def["bonus"]) * level
 	return factor
 
 
@@ -470,8 +494,59 @@ func prestige() -> float:
 		owned[def["id"]] = 0
 	purchased_upgrades.clear()
 	_tick_accumulator = 0.0
+	star_shards += int(shard_rewards.get("collapse", 0))
 	check_achievements()
 	return gain
+
+
+# --- Star Capsules and companions -------------------------------------------
+
+func companion_def(companion_id: String) -> Dictionary:
+	return _find(companion_defs, companion_id)
+
+
+func companion_level(companion_id: String) -> int:
+	return int(companions.get(companion_id, 0))
+
+
+func add_shards(source: String) -> int:
+	var amount := int(shard_rewards.get(source, 0))
+	star_shards += amount
+	return amount
+
+
+## Companions that a capsule can still give (not at max level).
+func _capsule_pool() -> Array:
+	return companion_defs.filter(func(def: Dictionary) -> bool: return companion_level(def["id"]) < companion_max_level)
+
+
+func can_open_capsule() -> bool:
+	return star_shards >= capsule_cost and not _capsule_pool().is_empty()
+
+
+## Spends capsule_cost shards and gives one companion, or levels it up.
+## Each rarity's weight is shared by its companions. Every capsule_pity-th
+## capsule skips Common. Returns {"id", "level", "new"}, or {} if it can't open.
+func open_capsule(rng: RandomNumberGenerator) -> Dictionary:
+	if not can_open_capsule():
+		return {}
+	var pool := _capsule_pool()
+	if capsule_pity > 0 and (capsules_opened + 1) % capsule_pity == 0:
+		var better := pool.filter(func(def: Dictionary) -> bool: return def["rarity"] != "common")
+		if not better.is_empty():
+			pool = better
+	var per_rarity := {}
+	for def in pool:
+		per_rarity[def["rarity"]] = int(per_rarity.get(def["rarity"], 0)) + 1
+	var weights := PackedFloat32Array()
+	for def in pool:
+		weights.append(float(rarity_weights.get(def["rarity"], 1)) / per_rarity[def["rarity"]])
+	var picked: Dictionary = pool[rng.rand_weighted(weights)]
+	star_shards -= capsule_cost
+	capsules_opened += 1
+	var level := companion_level(picked["id"]) + 1
+	companions[picked["id"]] = level
+	return {"id": picked["id"], "level": level, "new": level == 1}
 
 
 # --- Dark Matter perks ------------------------------------------------------
