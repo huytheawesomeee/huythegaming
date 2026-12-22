@@ -172,3 +172,13 @@ func test_story_chapters_are_valid() -> void:
 		assert_true(achievement == "" or achievement in achievement_ids, "%s achievement exists" % chapter["id"])
 		assert_true(str(chapter["text"]) != "", "%s has text" % chapter["id"])
 		assert_true(ResourceLoader.exists("res://art/story/%s.ogv" % chapter["id"]), "%s has a video" % chapter["id"])
+
+
+func test_songs_are_valid() -> void:
+	assert_true(not _content["songs"].is_empty(), "there are songs")
+	for song in _content["songs"]:
+		var last := -1.0
+		for line in song["lines"]:
+			assert_true(float(line[0]) > last and str(line[1]) != "", "%s lines are in order" % song["id"])
+			last = float(line[0])
+		assert_true(last < float(song["seconds"]) and float(song["bpm"]) > 0.0, "%s ends after its last line" % song["id"])

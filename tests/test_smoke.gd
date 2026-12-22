@@ -55,3 +55,22 @@ func test_story_chapters_show_one_at_a_time() -> void:
 	main._story_queue.clear()
 	main.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_dance_party_doubles_production_until_it_ends() -> void:
+	var path := "user://test_smoke_party.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.save_path = path
+	(Engine.get_main_loop() as SceneTree).root.add_child(main)
+	main._start_party()
+	assert_eq(main.state.global_multiplier(), 2.0, "x2 during the party")
+	assert_true(main._music.stream_paused, "background music waits")
+	main._update_party(float(main._party["lines"][1][0]) + 0.1)
+	assert_eq(main._cosmos._lyric.text, main._party["lines"][1][1], "second line shows")
+	main._update_party(999.0)
+	assert_eq(main.state.global_multiplier(), 1.0, "back to normal after")
+	assert_true(not main._music.stream_paused, "background music is back")
+	main._story_queue.clear()
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

@@ -31,6 +31,9 @@ var _pokes := 0
 var _last_poke := -10.0
 var _napper: TextureRect
 var _zzz: Tween
+var _lyric: Label
+## Beats per minute while a dance party runs, else 0.
+var _dance_bpm := 0.0
 
 
 func _ready() -> void:
@@ -70,6 +73,20 @@ func _ready() -> void:
 	_sparkles.color = Color(1.0, 0.85, 0.45)
 	add_child(_sparkles)
 
+	_lyric = Label.new()
+	_lyric.theme_type_variation = &"HeadingLabel"
+	_lyric.add_theme_font_size_override("font_size", 26)
+	_lyric.add_theme_color_override("font_color", Color(1.0, 0.9, 0.55))
+	_lyric.add_theme_color_override("font_outline_color", Color(0.12, 0.1, 0.25))
+	_lyric.add_theme_constant_override("outline_size", 10)
+	_lyric.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_lyric.visible_characters_behavior = TextServer.VC_CHARS_AFTER_SHAPING
+	_lyric.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lyric.z_index = 4
+	_lyric.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_lyric.offset_top = 8.0
+	add_child(_lyric)
+
 	resized.connect(_layout)
 	_layout()
 	_start_idle_animations()
@@ -84,6 +101,28 @@ func set_sky(light: float, universe: Dictionary) -> void:
 	# self_modulate, because the pulse and poke animations use modulate.
 	_planet.self_modulate = Color(tint[0], tint[1], tint[2]) * lerpf(0.45, 1.0, light)
 	_planet.self_modulate.a = 1.0
+
+
+## Everything bounces to the beat under disco lights until stop_dance().
+func start_dance(bpm: float) -> void:
+	_dance_bpm = bpm
+	_sky.set_shader_parameter("party", 1.0)
+
+
+func stop_dance() -> void:
+	_dance_bpm = 0.0
+	_sky.set_shader_parameter("party", 0.0)
+	_lyric.text = ""
+	_layout()
+	for icon in _orbiters.values():
+		if icon != _napper:
+			icon.rotation = 0.0
+
+
+## Karaoke: shows the line, sung up to this share of its letters.
+func show_lyric(line: String, sung: float) -> void:
+	_lyric.text = line
+	_lyric.visible_ratio = sung
 
 
 func _sprite(path: String, side: float) -> TextureRect:
@@ -265,6 +304,9 @@ func _planet_center() -> Vector2:
 
 func _process(delta: float) -> void:
 	_time += delta
+	var beat := _time * _dance_bpm / 60.0
+	if _dance_bpm > 0.0:
+		_planet.position.y = (size.y - _planet.size.y) * 0.5 - absf(sin(PI * beat)) * 10.0
 	var center := _planet_center()
 	var fit := _fit()
 	var i := 0
@@ -276,4 +318,7 @@ func _process(delta: float) -> void:
 		var icon: TextureRect = _orbiters[id]
 		icon.position = center + Vector2(cos(angle) * rx, sin(angle) * ry) - icon.size / 2.0
 		icon.z_index = 1 if sin(angle) > 0.0 else -1
+		if _dance_bpm > 0.0 and icon != _napper:
+			icon.position.y -= absf(sin(PI * (beat + i * 0.5))) * 12.0
+			icon.rotation = sin(PI * beat) * 0.3
 		i += 1

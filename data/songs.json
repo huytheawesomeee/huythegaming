@@ -1,0 +1,52 @@
+[
+	{"id": "steve", "title": "Steve the Rock", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "I drilled a rock, I drilled it twice"],
+		[4.07, "I named it Steve, he's very nice"],
+		[8.14, "We talked all night, we watched the sky"],
+		[12.2, "He never once asked me why"],
+		[16.27, "But duty called, I'm built to drill"],
+		[20.34, "And Steve was sitting very still"],
+		[24.41, "Oh no, oh no, I drilled through Steve!"],
+		[28.47, "(Goodbye, Steve!) He had to leave"]
+	]},
+	{"id": "probes", "title": "Too Many Probes", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "I bought a probe, I bought ten more"],
+		[4.07, "I don't know what I bought them for"],
+		[8.14, "They beep at breakfast, beep at tea"],
+		[12.2, "One of them is in love with me"],
+		[16.27, "The number's big! The number grew!"],
+		[20.34, "(What does it do?) I have no clue"],
+		[24.41, "So buy one more, or buy times ten"],
+		[28.47, "I'll never see my floor again"]
+	]},
+	{"id": "oopsie", "title": "Black Hole Oopsie", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "I found a button, big and red"],
+		[4.07, "\"Do not press this\", someone said"],
+		[8.14, "I pressed it once, whoops-a-daisy!"],
+		[12.2, "The universe went kind of crazy"],
+		[16.27, "The stars went pop, the moon went flat"],
+		[20.34, "I only wanted to pet the cat"],
+		[24.41, "It's all gone now, but don't you fret"],
+		[28.47, "(Is it fixed?) Not yet, not yet!"]
+	]},
+	{"id": "dust", "title": "Dust in My Bits", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "There's stardust in my elbow joint"],
+		[4.07, "I've swept it twice, there is no point"],
+		[8.14, "There's dust in places robots hide"],
+		[12.2, "I sneezed and three small moons all died"],
+		[16.27, "Achoo! (Bless you!) Achoo! (Bless you!)"],
+		[20.34, "I need a cosmic tissue, too"],
+		[24.41, "They say that we are made of stars"],
+		[28.47, "I'm mostly made of old used cars"]
+	]},
+	{"id": "nap", "title": "Professional Napper", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "I told the boss I'm working late"],
+		[4.07, "I'm lying down, it's going great"],
+		[8.14, "The miners mine, the probes all probe"],
+		[12.2, "I'm in my fluffy little robe"],
+		[16.27, "It's called an idle game, my friend"],
+		[20.34, "I'll idle till the very end"],
+		[24.41, "So if you need me, please do not"],
+		[28.47, "(Zzz, zzz) I've found a comfy spot"]
+	]}
+]

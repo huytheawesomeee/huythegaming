@@ -5,6 +5,8 @@ shader_type canvas_item;
 uniform float light : hint_range(0.0, 1.0) = 1.0;
 uniform float hue_shift = 0.0;
 uniform vec3 tint = vec3(1.0);
+// 1 during a dance party: coloured disco beams sweep round the planet.
+uniform float party = 0.0;
 
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -31,5 +33,9 @@ void fragment() {
 		float glow = 1.0 - smoothstep(0.0, 0.05 + 0.09 * hash(cell + 3.7), length(fract(grid) - spot));
 		rgb += vec3(1.0, 0.95, 0.8) * glow * (0.65 + 0.35 * sin(TIME * 1.5 + pick * 400.0));
 	}
+	vec2 ray = (UV - 0.5) * vec2(3.2, 1.0);
+	float turn = atan(ray.y, ray.x) / TAU;
+	vec3 disco = 0.5 + 0.5 * cos(TAU * (turn * 2.0 + TIME * 0.2 + vec3(0.0, 0.33, 0.67)));
+	rgb += disco * smoothstep(0.2, 0.9, sin(TAU * (turn * 6.0 + TIME * 0.35))) * 0.45 * party;
 	COLOR = vec4(rgb, 1.0);
 }

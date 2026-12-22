@@ -121,6 +121,12 @@ var _buy_mode := 1
 var _desk := DeskMode.new()
 var _music: AudioStreamPlayer
 var _picker: Node
+## The dance party's song (from data/songs.json), or {} when none plays.
+var _party: Dictionary = {}
+var _party_player: AudioStreamPlayer
+var _party_time := 0.0
+## Songs still to come before any repeats.
+var _party_queue: Array = []
 var _share_button: Button
 var _fps_label: Label
 ## Longest frame since the last FPS reading, in seconds: shows hitches an average hides.
@@ -255,6 +261,10 @@ func _setup_sfx() -> void:
 	add_child(_music)
 	_music.play()
 	create_tween().tween_property(_music, "volume_db", -9.0, 3.0)
+	_party_player = AudioStreamPlayer.new()
+	_party_player.bus = &"Music"
+	_party_player.volume_db = -5.0
+	add_child(_party_player)
 
 
 func _play(key: String) -> void:
@@ -737,6 +747,7 @@ func _show_story(chapter: Dictionary, celebrate := false) -> void:
 func _next_story() -> void:
 	if _story_queue.is_empty() or not is_inside_tree() or _desk.active:
 		return
+	_end_party()
 	var next: Array = _story_queue.pop_front()
 	var player: ColorRect = StoryPlayer.new()
 	add_child(player)
@@ -914,6 +925,8 @@ func _on_prestige_pressed() -> void:
 func _on_prestige_confirmed() -> void:
 	var finishing: String = state.active_challenge
 	var gain: float = state.prestige()
+	if gain > 0.0:
+		_end_party()
 	if gain > 0.0 and finishing != "":
 		_float_at(_cosmos, "Challenge complete: %s!" % state.challenge_def(finishing)["name"], COLOR_GAIN, Vector2(0, 36))
 	if gain > 0.0:
@@ -1064,14 +1077,18 @@ func _spawn_stars(count: int) -> void:
 		get_tree().create_timer(0.7 * i).timeout.connect(_spawn_comet)
 
 
-## Every few minutes something happens in the sky: a meteor shower, a supernova or a rogue planet.
+## Every few minutes something happens in the sky: a meteor shower, a supernova,
+## a rogue planet or a dance party. Nothing starts behind an open story chapter.
 func _update_events(delta: float) -> void:
+	_update_party(delta)
+	if is_instance_valid(_story_open):
+		return
 	_event_timer -= delta * state.universe_value("events")
 	if _event_timer > 0.0:
 		return
 	var interval: Array = _content["config"].get("event_interval", [180, 300])
 	_event_timer = _rng.randf_range(float(interval[0]), float(interval[1]))
-	match _rng.randi_range(0, 2):
+	match _rng.randi_range(0, 3):
 		0:
 			_float_at(_cosmos, "Meteor shower! Catch the stars!", Color(0.7, 0.88, 1.0))
 			_spawn_stars(6)
@@ -1083,6 +1100,54 @@ func _update_events(delta: float) -> void:
 			_float_at(_cosmos, "Supernova! Everything x3 for 60 s", COLOR_MILESTONE)
 		2:
 			_spawn_rogue_planet()
+		3:
+			_start_party()
+
+
+## A silly song: the sky goes disco, everything bounces, and production doubles until it ends.
+func _start_party() -> void:
+	if not _party.is_empty():
+		return
+	if _party_queue.is_empty():
+		_party_queue = _content["songs"].duplicate()
+		_party_queue.shuffle()
+	_party = _party_queue.pop_back()
+	_party_time = 0.0
+	var path := "res://audio/songs/%s.mp3" % _party["id"]
+	# shortcut: songs without a recording use the chapter tune; drop once each has an MP3.
+	_party_player.stream = load(path if ResourceLoader.exists(path) else "res://audio/music/chapter.mp3")
+	_party_player.play()
+	_music.stream_paused = true
+	_cosmos.start_dance(float(_party["bpm"]))
+	state.add_boost("Dance party", GameState.ALL_GENERATORS, 2.0, float(_party["seconds"]))
+	_float_at(_cosmos, "Dance party! Everything x2: %s" % _party["title"], COLOR_MILESTONE)
+
+
+func _update_party(delta: float) -> void:
+	if _party.is_empty():
+		return
+	_party_time += delta
+	if _party_time >= float(_party["seconds"]):
+		_end_party()
+		return
+	var lines: Array = _party["lines"]
+	for i in range(lines.size() - 1, -1, -1):
+		var start := float(lines[i][0])
+		if _party_time >= start:
+			var end := float(lines[i + 1][0]) if i + 1 < lines.size() else float(_party["seconds"])
+			# Fully shown a little before the next line, so there is time to read it.
+			_cosmos.show_lyric(lines[i][1], minf(1.0, (_party_time - start) / ((end - start) * 0.7)))
+			return
+
+
+func _end_party() -> void:
+	if _party.is_empty():
+		return
+	_party = {}
+	_party_player.stop()
+	_cosmos.stop_dance()
+	_music.stream_paused = false
+	state.boosts = state.boosts.filter(func(boost: Dictionary) -> bool: return boost["name"] != "Dance party")
 
 
 ## A purple planet drifts across; five clicks crack it open for three minutes of stardust.
