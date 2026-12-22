@@ -74,3 +74,24 @@ func test_dance_party_doubles_production_until_it_ends() -> void:
 	main._story_queue.clear()
 	main.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_every_event_starts_and_its_visitors_can_be_clicked() -> void:
+	var path := "user://test_smoke_events.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.save_path = path
+	(Engine.get_main_loop() as SceneTree).root.add_child(main)
+	for event_name in main.EVENTS:
+		main._start_event(event_name)
+		assert_eq(int(main.state.stats["seen_" + event_name]), 1, "%s is remembered" % event_name)
+		for child in main._cosmos.get_children():
+			if child is TextureButton and not child.is_queued_for_deletion():
+				child.pressed.emit()
+	assert_true(main.state.is_achievement_unlocked("whale_song"), "petting the whale is a secret")
+	main._bless_timer = 5.0
+	main._on_planet_clicked()
+	assert_true(main.state.is_achievement_unlocked("bless_you") and main.state.is_achievement_unlocked("dance_partner"), "planet secrets")
+	main._story_queue.clear()
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

@@ -100,7 +100,8 @@ func test_starting_stardust_buys_first_generator() -> void:
 
 func test_achievements_are_valid_and_reachable() -> void:
 	var ids := _ids(_content["achievements"])
-	var types := ["total_earned", "owned", "upgrades_bought", "milestones", "collapses", "dark_matter", "finished", "secret", "companion"]
+	var types := ["total_earned", "owned", "upgrades_bought", "milestones", "collapses", "dark_matter", "finished", "secret", "companion",
+		"companions_met", "outfits", "slots_worn", "challenges", "owned_exactly", "notes", "note"]
 	var companion_ids := _ids(_content["companions"])
 	for def in _content["achievements"]:
 		var id: String = def["id"]
@@ -182,3 +183,37 @@ func test_songs_are_valid() -> void:
 			assert_true(float(line[0]) > last and str(line[1]) != "", "%s lines are in order" % song["id"])
 			last = float(line[0])
 		assert_true(last < float(song["seconds"]) and float(song["bpm"]) > 0.0, "%s ends after its last line" % song["id"])
+
+
+func test_outfits_have_pictures_and_match_their_awards() -> void:
+	var slots := {}
+	for def in _content["outfits"]:
+		slots[def["slot"]] = true
+		assert_true(int(def["cost"]) > 0 and FileAccess.file_exists("res://art/sprites/outfits/%s.png" % def["id"]), "%s has a cost and a picture" % def["id"])
+	for def in _content["achievements"]:
+		if def["id"] == "outfits_all":
+			assert_eq(int(def["amount"]), _content["outfits"].size(), "every outfit")
+		if def["type"] == "slots_worn":
+			assert_eq(int(def["amount"]), slots.size(), "one per slot")
+
+
+## Every friend, event, universe, challenge and secret must lead to a page, and every page must be findable.
+func test_notebook_covers_everything() -> void:
+	var needs := {"companion": [], "seen": [], "visited": [], "challenge": [], "award": []}
+	for def in _content["notes"]:
+		if needs.has(def["type"]):
+			needs[def["type"]].append(def[{"visited": "universe"}.get(def["type"], def["type"])])
+	var events: Array = load("res://scenes/main.gd").EVENTS
+	var same := func(a: Array, b: Array) -> bool:
+		a.sort()
+		b.sort()
+		return a == b
+	assert_true(same.call(needs["companion"], _ids(_content["companions"])), "a page for every friend")
+	assert_true(same.call(needs["seen"], events.duplicate()), "a page for every event")
+	assert_true(same.call(needs["visited"], _ids(_content["universes"])), "a page for every universe")
+	assert_true(same.call(needs["challenge"], _ids(_content["challenges"])), "a page for every challenge")
+	for id in needs["award"]:
+		assert_true(_ids(_content["achievements"]).has(id), "award %s exists" % id)
+	for def in _content["achievements"]:
+		if def.get("secret", false) and def["type"] != "companion":
+			assert_true(needs["award"].has(def["id"]), "a page for the secret %s" % def["id"])

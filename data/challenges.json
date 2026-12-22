@@ -2,5 +2,7 @@
 	{"id": "bare_hands", "name": "Bare Hands", "rule": "no_upgrades", "description": "Upgrades can't be bought.", "reward": 0.1},
 	{"id": "small_sky", "name": "Small Sky", "rule": "three_kinds", "description": "Only 3 kinds of generator.", "reward": 0.1},
 	{"id": "heavy_time", "name": "Heavy Time", "rule": "half_speed", "description": "Everything produces half as much.", "reward": 0.15},
-	{"id": "alone", "name": "Alone", "rule": "no_friends", "description": "Robot friends give no boost and no powers.", "reward": 0.1}
+	{"id": "alone", "name": "Alone", "rule": "no_friends", "description": "Robot friends give no boost and no powers.", "reward": 0.1},
+	{"id": "greedy_shop", "name": "Greedy Shop", "rule": "triple_cost", "description": "Generators cost three times as much.", "reward": 0.1},
+	{"id": "forgetful", "name": "Forgetful", "rule": "no_milestones", "description": "Milestones don't boost anything.", "reward": 0.15}
 ]

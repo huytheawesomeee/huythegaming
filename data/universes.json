@@ -4,5 +4,9 @@
 	{"id": "little_giants", "name": "Little Giants", "description": "The first five kinds of generator make 4 times as much. The rest make 15% less.", "small_kinds": 5, "small_production": 4, "big_production": 0.85, "hue_shift": -0.35, "tint": [1.0, 1.1, 0.8]},
 	{"id": "storm_cradle", "name": "Storm Cradle", "description": "Cosmic events come twice as often. Upgrades cost 25% more.", "events": 2, "upgrade_cost": 1.25, "hue_shift": 0.05, "tint": [1.1, 0.85, 1.25]},
 	{"id": "friendly_cluster", "name": "Friendly Cluster", "description": "Friend powers recharge twice as fast. Generators make 10% less.", "power_speed": 2, "production": 0.9, "hue_shift": 0.36, "tint": [1.2, 1.05, 0.8]},
-	{"id": "quiet_deep", "name": "Quiet Deep", "description": "Generators make 40% more. No falling stars and no cosmic events, just calm.", "production": 1.4, "comets": 0, "events": 0, "hue_shift": -0.08, "tint": [0.7, 0.85, 1.2]}
+	{"id": "quiet_deep", "name": "Quiet Deep", "description": "Generators make 40% more. No falling stars and no cosmic events, just calm.", "production": 1.4, "comets": 0, "events": 0, "hue_shift": -0.08, "tint": [0.7, 0.85, 1.2]},
+	{"id": "candy_cloud", "name": "Candy Cloud", "description": "Upgrades cost 40% less. Generators cost 20% more.", "upgrade_cost": 0.6, "generator_cost": 1.2, "hue_shift": 0.22, "tint": [1.25, 0.95, 1.1]},
+	{"id": "slow_giants", "name": "Slow Giants", "description": "The first five kinds of generator make half as much. The rest make 35% more.", "small_kinds": 5, "small_production": 0.5, "big_production": 1.35, "hue_shift": 0.45, "tint": [0.95, 1.05, 0.85]},
+	{"id": "busy_street", "name": "Busy Street", "description": "Falling stars twice as often and events three times as often. Generators make 25% less.", "comets": 2, "events": 3, "production": 0.75, "hue_shift": -0.25, "tint": [1.15, 1.0, 0.9]},
+	{"id": "clockwork_bay", "name": "Clockwork Bay", "description": "Friend powers recharge three times as fast. Cosmic events come half as often.", "power_speed": 3, "events": 0.5, "hue_shift": -0.45, "tint": [1.1, 1.0, 0.8]}
 ]

@@ -23,6 +23,8 @@ const TICK_SECONDS := 0.1
 const MAX_OFFLINE_SECONDS := 8.0 * 3600.0
 ## Upgrade target that applies to every generator.
 const ALL_GENERATORS := "all"
+## Boost target that changes what generators cost instead of what they make.
+const GENERATOR_COST := "generator_cost"
 ## Upper bound for one bulk purchase, so "Max" stays bounded at absurd balances.
 const MAX_BULK := 100000
 
@@ -92,6 +94,11 @@ var perks: Array = []
 var companion_defs: Array = []
 var capsule_defs: Array = []
 var challenge_defs: Array = []
+var outfit_defs: Array = []
+var note_defs: Array = []
+## Outfit ids bought for the planet, and the ones it wears (one per slot).
+var outfits_owned: Array = []
+var outfits_worn: Array = []
 var universe_defs: Array = []
 ## Lifetime stardust that relights almost all of the sky; see relight().
 var relight_goal := 1e13
@@ -109,6 +116,7 @@ var companion_max_level := 5
 var rarity_weights: Dictionary = {"common": 60, "rare": 28, "epic": 9, "legendary": 3}
 var shard_rewards: Dictionary = {"comet": 1, "milestone": 2, "achievement": 1, "collapse": 3}
 
+var _upgrades_by_id := {}
 var _tick_accumulator := 0.0
 var _new_milestones: Array = []
 var _new_achievements: Array = []
@@ -119,6 +127,8 @@ var _new_requests: Array = []
 func _init(content: Dictionary = {}) -> void:
 	generators = content.get("generators", [])
 	upgrades = content.get("upgrades", [])
+	for def in upgrades:
+		_upgrades_by_id[def["id"]] = def
 	milestones = content.get("milestones", [])
 	achievements = content.get("achievements", [])
 	perks = content.get("perks", [])
@@ -126,6 +136,8 @@ func _init(content: Dictionary = {}) -> void:
 	capsule_defs = content.get("capsules", [{"id": "star", "name": "Star Capsule", "cost": 5}])
 	challenge_defs = content.get("challenges", [])
 	universe_defs = content.get("universes", [])
+	outfit_defs = content.get("outfits", [])
+	note_defs = content.get("notes", [])
 	rng.randomize()
 	if not content.get("variants", []).is_empty():
 		variant_defs = content["variants"]
@@ -167,7 +179,9 @@ func cost_of(generator_id: String) -> RefCounted:
 	var log_scale := steps * log(float(def["cost_growth"])) / log(10.0)
 	var whole := int(floor(log_scale))
 	var scale: RefCounted = BigNumber.new(pow(10.0, log_scale - whole), whole)
-	var base := float(def["base_cost"]) * _perk_product("generator_cost") * universe_value("generator_cost")
+	var base := float(def["base_cost"]) * _perk_product("generator_cost") * universe_value("generator_cost") * _boost_product(GENERATOR_COST)
+	if has_rule("triple_cost"):
+		base *= 3.0
 	return BigNumber.new(base).mul(scale)
 
 
@@ -258,7 +272,7 @@ func buy_everything() -> bool:
 # --- Upgrades ---------------------------------------------------------------
 
 func upgrade_def(upgrade_id: String) -> Dictionary:
-	return find_def(upgrades, upgrade_id)
+	return _upgrades_by_id.get(upgrade_id, {})
 
 
 func upgrade_cost(upgrade_id: String) -> RefCounted:
@@ -319,8 +333,16 @@ func buyable_upgrades() -> Array:
 		var id: String = def["id"]
 		if not is_upgrade_purchased(id) and is_upgrade_unlocked(id):
 			ids.append(id)
-	ids.sort_custom(func(a: String, b: String) -> bool: return upgrade_cost(a).cmp(upgrade_cost(b)) < 0)
+	sort_by_cost(ids)
 	return ids
+
+
+## Sorts upgrade ids cheapest first, working each cost out once.
+func sort_by_cost(ids: Array) -> void:
+	var prices := {}
+	for id in ids:
+		prices[id] = upgrade_cost(id).log10_value()
+	ids.sort_custom(func(a: String, b: String) -> bool: return prices[a] < prices[b])
 
 
 ## Buys every affordable upgrade, cheapest first. Returns how many were bought.
@@ -406,6 +428,28 @@ func achievement_progress(def: Dictionary) -> float:
 			return dark_matter
 		"companion":
 			return 1.0 if companion_level(def["companion"]) > 0 else 0.0
+		"companions_met":
+			return float(companions.size())
+		"outfits":
+			return float(outfits_owned.size())
+		"slots_worn":
+			return float(outfits_worn.size())
+		"challenges":
+			return float(completed_challenges.size())
+		"challenge":
+			return 1.0 if completed_challenges.has(def["challenge"]) else 0.0
+		"owned_exactly":
+			return float(def["amount"]) if owned.values().has(int(def["amount"])) else 0.0
+		"award":
+			return 1.0 if is_achievement_unlocked(def["award"]) else 0.0
+		"seen":
+			return float(stats.get("seen_" + def["seen"], 0))
+		"visited":
+			return 1.0 if universe == def["universe"] or stats.has("visited_" + def["universe"]) else 0.0
+		"notes":
+			return float(found_notes().size())
+		"note":
+			return 1.0 if found_notes().has(def["note"]) else 0.0
 	# "secret" achievements are only unlocked by unlock_secret().
 	return 0.0
 
@@ -477,7 +521,7 @@ func generator_multiplier(generator_id: String) -> float:
 		else:
 			factor *= float(def["multiplier"])
 	for def in milestones:
-		if is_milestone_achieved(def["id"]) and def["generator"] == generator_id:
+		if not has_rule("no_milestones") and is_milestone_achieved(def["id"]) and def["generator"] == generator_id:
 			factor *= float(def["multiplier"])
 	if not has_rule("no_friends"):
 		for def in companion_defs:
@@ -730,6 +774,69 @@ func open_capsule(rng: RandomNumberGenerator, capsule_id: String = "star") -> Di
 	return {"id": id, "level": level, "new": level == 1 and owned_variants.is_empty(), "variant": variant, "new_variant": new_variant}
 
 
+# --- Outfits and Pip's notebook ---------------------------------------------
+
+func can_buy_outfit(outfit_id: String) -> bool:
+	var def := find_def(outfit_defs, outfit_id)
+	return not def.is_empty() and not outfits_owned.has(outfit_id) and star_shards >= int(def["cost"])
+
+
+## Buys the outfit and puts it on.
+func buy_outfit(outfit_id: String) -> bool:
+	if not can_buy_outfit(outfit_id):
+		return false
+	star_shards -= int(find_def(outfit_defs, outfit_id)["cost"])
+	_own_outfit(outfit_id)
+	return true
+
+
+func _own_outfit(outfit_id: String) -> void:
+	outfits_owned.append(outfit_id)
+	toggle_outfit(outfit_id)
+
+
+## Takes an owned outfit off, or puts it on in place of the one in its slot.
+func toggle_outfit(outfit_id: String) -> void:
+	if not outfits_owned.has(outfit_id):
+		return
+	var was_worn := outfits_worn.has(outfit_id)
+	var slot: String = find_def(outfit_defs, outfit_id)["slot"]
+	outfits_worn = outfits_worn.filter(func(id: String) -> bool: return find_def(outfit_defs, id)["slot"] != slot)
+	if not was_worn:
+		outfits_worn.append(outfit_id)
+	check_achievements()
+
+
+## Remembers that a cosmic event happened, for the notebook.
+func mark_seen(event_name: String) -> void:
+	stats["seen_" + event_name] = int(stats.get("seen_" + event_name, 0)) + 1
+
+
+## The trader's present: sometimes an outfit you lack, else shards.
+## Returns {"outfit": id} or {"shards": amount}.
+func trader_gift() -> Dictionary:
+	var missing := outfit_defs.filter(func(def: Dictionary) -> bool: return not outfits_owned.has(def["id"]))
+	if not missing.is_empty() and rng.randf() < 0.3:
+		var id: String = missing[rng.randi_range(0, missing.size() - 1)]["id"]
+		_own_outfit(id)
+		return {"outfit": id}
+	return {"shards": add_shards("trader")}
+
+
+## Ids of the notebook pages found. Worked out from things that never reset, so
+## it needs no saving. The "all_notes" page needs every other one.
+func found_notes() -> Array:
+	var found: Array = []
+	for def in note_defs:
+		if def["type"] != "all_notes" and achievement_progress(def) >= float(def["amount"] if def.has("amount") else 1):
+			found.append(def["id"])
+	if not note_defs.is_empty() and found.size() == note_defs.size() - 1:
+		for def in note_defs:
+			if def["type"] == "all_notes":
+				found.append(def["id"])
+	return found
+
+
 # --- Friend powers and boosts ----------------------------------------------
 
 ## True if any friend you have can use a power in this run.
@@ -851,6 +958,7 @@ func choose_universe(universe_id: String) -> bool:
 	if not universe_offer.has(universe_id):
 		return false
 	universe = universe_id
+	stats["visited_" + universe_id] = 1
 	universe_offer = []
 	fill_requests()
 	return true

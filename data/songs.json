@@ -48,5 +48,105 @@
 		[20.34, "I'll idle till the very end"],
 		[24.41, "So if you need me, please do not"],
 		[28.47, "(Zzz, zzz) I've found a comfy spot"]
+	]},
+	{"id": "capsule", "title": "One More Capsule", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "One more capsule, then I'm done"],
+		[4.07, "I said that back at twenty-one"],
+		[8.14, "The lights! The shake! The golden glow!"],
+		[12.2, "(It's Bolt again.) Oh. Hello, Bolt. Oh no"],
+		[16.27, "I own nine Bolts, they've formed a band"],
+		[20.34, "They're playing gigs across the land"],
+		[24.41, "I'll stop right now, I will, I swear"],
+		[28.47, "(One more capsule?) ...Over there"]
+	]},
+	{"id": "boss", "title": "The Boss Is Coming", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "The boss is coming, look alive!"],
+		[4.07, "Shrink the window, minimise!"],
+		[8.14, "It's just a chart, it's just a graph"],
+		[12.2, "Why does the graph have a giraffe?"],
+		[16.27, "\"What's this planet?\" Quarter three!"],
+		[20.34, "\"And the robot?\" Oh, that's me"],
+		[24.41, "He nodded slowly, walked away"],
+		[28.47, "(Then he bought it the same day)"]
+	]},
+	{"id": "moon", "title": "Moon, Call Me Back", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "Hey there, Moon, it's me again"],
+		[4.07, "I've left you messages, now ten"],
+		[8.14, "You said you'd only need some space"],
+		[12.2, "There's nothing BUT space in this place"],
+		[16.27, "You're cold, you're bald, you're full of holes"],
+		[20.34, "You've got no heart, you've got no soul"],
+		[24.41, "But when you're full, you look so good"],
+		[28.47, "(She's a rock, Pip) Knock on wood"]
+	]},
+	{"id": "math", "title": "I Can't Count That High", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "A thousand, million, billion, trill"],
+		[4.07, "I've run out of names, it's going still"],
+		[8.14, "Quadrillion, quin-something, sept-a-what?"],
+		[12.2, "I made up \"squillion\", like it or not"],
+		[16.27, "I've got more dust than I can spend"],
+		[20.34, "I tried to pay rent for a friend"],
+		[24.41, "The landlord said, \"What's this, a rash?\""],
+		[28.47, "(It's stardust, sir!) \"I just take cash\""]
+	]},
+	{"id": "comet", "title": "Comet, Come Back", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "A COMET! CLICK IT! CLICK IT FAST!"],
+		[4.07, "Excuse me, sir, you zoomed right past"],
+		[8.14, "I'VE GOT A NET! I'VE GOT A PLAN!"],
+		[12.2, "I've also got a frying pan"],
+		[16.27, "IT'S GETTING CLOSE! IT'S IN MY SIGHT!"],
+		[20.34, "I sneezed. It's gone. Well, that's all right"],
+		[24.41, "ANOTHER ONE! FROM OUTER SPACE!"],
+		[28.47, "(Bonk!) It got me in the face"]
+	]},
+	{"id": "toaster", "title": "In Love With a Toaster", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "Girl, you're shiny, girl, you're chrome"],
+		[4.07, "You make this rocket feel like home"],
+		[8.14, "Your little lever, your warm glow"],
+		[12.2, "You pop up, baby, and I go whoa"],
+		[16.27, "I brought you flowers, brought you bread"],
+		[20.34, "You burned them both, I lost my head"],
+		[24.41, "They say you're just an appliance, dear"],
+		[28.47, "(Ding!) That's all I need to hear"]
+	]},
+	{"id": "again", "title": "Oops, We're Starting Over", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "We built a universe, it took all day"],
+		[4.07, "Then someone threw it all away"],
+		[8.14, "(Who was it?) It was me, of course"],
+		[12.2, "I feel a tiny bit of remorse"],
+		[16.27, "But look, the second one is quick!"],
+		[20.34, "We've got Dark Matter, that's the trick"],
+		[24.41, "The sun, the stars, the seven seas"],
+		[28.47, "(Did you back up?) ...Did I what, please?"]
+	]},
+	{"id": "penguin", "title": "There's a Penguin in the Airlock", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "There's a penguin in the airlock"],
+		[4.07, "He is wearing just one sock"],
+		[8.14, "No one knows how he got in there"],
+		[12.2, "He just gives us all a stare"],
+		[16.27, "Now he's sitting in my chair"],
+		[20.34, "Now he's captain, that's not fair"],
+		[24.41, "He made a rule, he made it law"],
+		[28.47, "(Salute!) I salute the flipper paw"]
+	]},
+	{"id": "chores", "title": "Cosmic Chores", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "Yo, my name is Pip and I'm here to say"],
+		[4.07, "I dust the dust in a dusty way"],
+		[8.14, "I mop the Milky, I iron the Way"],
+		[12.2, "I fold up space three times a day"],
+		[16.27, "I vacuum the vacuum, what does that do?"],
+		[20.34, "There's nothing in there, and now there's two"],
+		[24.41, "My rhymes are fresh, my gears are clean"],
+		[28.47, "(They're squeaky, Pip) That's part of the scene"]
+	]},
+	{"id": "bedtime", "title": "Lullaby for a Black Hole", "bpm": 118, "seconds": 32.5, "lines": [
+		[0.0, "Hush, little black hole, don't you cry"],
+		[4.07, "Please stop eating all the sky"],
+		[8.14, "You had a comet, you had a star"],
+		[12.2, "You had my neighbour, and his car"],
+		[16.27, "Close your eyes, or your one big eye"],
+		[20.34, "I'll sing you one more lullaby"],
+		[24.41, "There, all sleeping, safe and sound"],
+		[28.47, "(Burp!) There goes the lost and found"]
 	]}
 ]

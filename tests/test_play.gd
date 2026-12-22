@@ -176,7 +176,7 @@ func test_real_powers_and_challenges_are_valid() -> void:
 		assert_true(float(power.get("cooldown", 0)) > 0.0, "%s power has a cooldown" % def["id"])
 		if power.get("effect", "") == "boost":
 			assert_true(power["target"] == "all" or generator_ids.has(power["target"]), "%s boost target exists" % def["id"])
-	var rules := ["no_upgrades", "three_kinds", "half_speed", "no_friends"]
+	var rules := ["no_upgrades", "three_kinds", "half_speed", "no_friends", "triple_cost", "no_milestones"]
 	for def in content["challenges"]:
 		assert_true(rules.has(def["rule"]), "%s has a known rule" % def["id"])
 		assert_true(float(def["reward"]) > 0.0, "%s has a reward" % def["id"])

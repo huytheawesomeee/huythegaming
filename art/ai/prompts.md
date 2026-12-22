@@ -67,3 +67,10 @@ watercolor paper texture as the references."
 - `pebble.jpg` and `wisp.jpg` used FLUX_3_KLEIN with `bolt.jpg` and `dot.jpg` as references, same opening and ending:
   - `pebble.jpg`: a small sturdy robot shaped like a turtle, its shell a dome of dark solar panels, a sleepy happy face.
   - `wisp.jpg`: a small round brass robot with a glass backpack that sips a swirl of colorful nebula gas through a curly straw, playful eyes.
+
+## Sheets
+
+Several paintings in one picture, on black; `scripts/import_ai_art.py` knows where each one is.
+
+- `sheets/friends.jpg` (FLUX_3_KLEIN, 16:9, 1K; `bolt.jpg`, `dot.jpg`, `asteroid_miner.jpg` as references): Soft watercolor storybook character sheet on plain pure black, no text, eight separate characters in two rows of four with wide gaps: a toaster robot with two slices of toast, a brass alarm clock robot, a robot with a goldfish bowl head, a tiny round black hole with an orange ring, a rubber duck in a captain's hat, a ginger cat in an astronaut helmet, a blue space whale, a purple flying saucer with a green alien. Same ink outlines, style and paper texture as the references.
+- `sheets/outfits.jpg` (GPT Image 2.6 through vidIQ, 16:9; `sheets/friends.jpg` as the reference): Soft watercolor storybook prop sheet on plain pure black, no text or characters, twelve separate props seen from the front in three rows of four: red clown nose, googly eyes, pink striped party hat, handlebar moustache; red bow tie, tortoiseshell sunglasses, propeller cap, white beard; monocle on a chain, purple wizard hat, tilted golden planetary ring, gold crown. Same style as the reference.

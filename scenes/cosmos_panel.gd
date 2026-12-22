@@ -19,8 +19,12 @@ const PLANET_SIZE := 150.0
 
 ## Emitted when the planet has been poked POKE_STREAK times in a row.
 signal planet_poked
+## Emitted on every click on the planet.
+signal planet_clicked
 
 var _planet: TextureRect
+## Outfit ids shown on the planet.
+var _worn: Array = []
 var _sky: ShaderMaterial
 var _sparkles: CPUParticles2D
 var _star_texture: Texture2D
@@ -101,6 +105,45 @@ func set_sky(light: float, universe: Dictionary) -> void:
 	# self_modulate, because the pulse and poke animations use modulate.
 	_planet.self_modulate = Color(tint[0], tint[1], tint[2]) * lerpf(0.45, 1.0, light)
 	_planet.self_modulate.a = 1.0
+
+
+## Dresses the planet. An outfit picture is 1.6 times the planet's width, centred on it.
+func set_outfits(ids: Array) -> void:
+	if ids == _worn:
+		return
+	_worn = ids.duplicate()
+	for child in _planet.get_children():
+		child.queue_free()
+	for id in ids:
+		_add_outfit(id)
+		if ResourceLoader.exists("res://art/sprites/outfits/%s_back.png" % id):
+			_add_outfit(id + "_back").show_behind_parent = true
+
+
+func _add_outfit(file_name: String) -> TextureRect:
+	var picture := TextureRect.new()
+	picture.texture = load("res://art/sprites/outfits/%s.png" % file_name)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_planet.add_child(picture)
+	picture.anchor_left = -0.3
+	picture.anchor_top = -0.3
+	picture.anchor_right = 1.3
+	picture.anchor_bottom = 1.3
+	return picture
+
+
+## "Ah... ah... CHOO!" Returns the seconds until the sneeze itself.
+func sneeze() -> float:
+	var wind_up := create_tween()
+	for i in 2:
+		wind_up.tween_callback(show_gain.bind("Ah..."))
+		wind_up.tween_property(_planet, "scale", Vector2(1.08 + 0.06 * i, 1.08 + 0.06 * i), 0.7)
+	wind_up.tween_callback(show_gain.bind("CHOO!"))
+	wind_up.tween_callback(pulse.bind(2.0))
+	wind_up.tween_property(_planet, "scale", Vector2(1.25, 0.8), 0.06)
+	wind_up.tween_property(_planet, "scale", Vector2.ONE, 0.5).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	return 1.4
 
 
 ## Everything bounces to the beat under disco lights until stop_dance().
@@ -230,6 +273,7 @@ func show_gain(text: String) -> void:
 func _on_planet_input(event: InputEvent) -> void:
 	if not (event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT):
 		return
+	planet_clicked.emit()
 	_pokes = _pokes + 1 if _time - _last_poke <= POKE_GAP else 1
 	_last_poke = _time
 	var squish := create_tween()

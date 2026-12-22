@@ -67,6 +67,7 @@ func _build_card(state: RefCounted, icons: Dictionary) -> void:
 	cosmos.size = Vector2(CARD_SIZE) / COSMOS_ZOOM
 	cosmos.set_sky(state.relight(), state.universe_def())
 	cosmos.set_generators(icons)
+	cosmos.set_outfits(state.outfits_worn)
 
 	var heading := VBoxContainer.new()
 	heading.position = Vector2(36, 24)
@@ -79,17 +80,19 @@ func _build_card(state: RefCounted, icons: Dictionary) -> void:
 	friends.z_index = 10
 	friends.add_theme_constant_override("separation", 10)
 	_viewport.add_child(friends)
+	# One row, however many friends there are.
+	var side := minf(100.0, (CARD_SIZE.x - 72.0) / maxi(1, state.companions.size()) - 10.0)
 	for def in state.companion_defs:
 		if state.companion_level(def["id"]) == 0:
 			continue
 		var portrait := TextureRect.new()
 		portrait.texture = load(COMPANION_DIR + def["id"] + ".png")
-		portrait.custom_minimum_size = Vector2(100, 100)
+		portrait.custom_minimum_size = Vector2(side, side)
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		portrait.material = CapsuleOpening.variant_material(state.best_variant(def["id"]))
 		friends.add_child(portrait)
-	friends.position = Vector2(36, CARD_SIZE.y - 124)
+	friends.position = Vector2(36, CARD_SIZE.y - 24 - side)
 
 	var shiny := rarest_shiny(state)
 	if shiny != "":

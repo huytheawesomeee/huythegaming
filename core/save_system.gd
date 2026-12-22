@@ -16,11 +16,12 @@ extends RefCounted
 ##      completed_challenges
 ##  10: adds game_cooldowns
 ##  11: adds universe, universe_offer
+##  12: adds outfits_owned, outfits_worn
 
 const BigNumber = preload("res://core/big_number.gd")
 const GameState = preload("res://core/game_state.gd")
 
-const SAVE_VERSION := 11
+const SAVE_VERSION := 12
 const DEFAULT_PATH := "user://save.json"
 const SLOT_COUNT := 3
 
@@ -49,7 +50,7 @@ const _REQUIRED_KEYS := [
 	"purchased_perks", "play_seconds", "finished", "guide_step", "saved_at",
 	"star_shards", "companions", "companion_variants", "capsules_opened",
 	"stats", "requests", "power_cooldowns", "active_challenge", "next_challenge", "completed_challenges",
-	"game_cooldowns", "universe", "universe_offer",
+	"game_cooldowns", "universe", "universe_offer", "outfits_owned", "outfits_worn",
 ]
 
 
@@ -84,6 +85,8 @@ static func to_dict(state, saved_at: float) -> Dictionary:
 		"completed_challenges": state.completed_challenges.duplicate(),
 		"universe": state.universe,
 		"universe_offer": state.universe_offer.duplicate(),
+		"outfits_owned": state.outfits_owned.duplicate(),
+		"outfits_worn": state.outfits_worn.duplicate(),
 	}
 
 
@@ -160,6 +163,8 @@ static func load_game(path: String, content: Dictionary) -> Dictionary:
 	state.next_challenge = String(data["next_challenge"]) if not state.challenge_def(String(data["next_challenge"])).is_empty() else ""
 	state.universe = String(data["universe"]) if not GameState.find_def(state.universe_defs, String(data["universe"])).is_empty() else ""
 	state.universe_offer = _known_ids(data["universe_offer"], state.universe_defs)
+	state.outfits_owned = _known_ids(data["outfits_owned"], state.outfit_defs)
+	state.outfits_worn = _known_ids(data["outfits_worn"], state.outfit_defs)
 	# Requests from the file replace the ones a new state starts with; fill_requests drops any that can't be finished.
 	state.requests = data["requests"].filter(func(request) -> bool: return typeof(request) == TYPE_DICTIONARY)
 	state.fill_requests()
@@ -200,6 +205,8 @@ static func migrate(data: Dictionary) -> Dictionary:
 			data = _migrate_9_to_10(data)
 		elif version == 10:
 			data = _migrate_10_to_11(data)
+		elif version == 11:
+			data = _migrate_11_to_12(data)
 		else:
 			return {}
 		if data.is_empty():
@@ -301,6 +308,13 @@ static func _migrate_10_to_11(data: Dictionary) -> Dictionary:
 	data["universe"] = ""
 	data["universe_offer"] = []
 	data["version"] = 11
+	return data
+
+
+static func _migrate_11_to_12(data: Dictionary) -> Dictionary:
+	data["outfits_owned"] = []
+	data["outfits_worn"] = []
+	data["version"] = 12
 	return data
 
 

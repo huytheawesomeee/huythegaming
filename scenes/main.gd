@@ -18,6 +18,15 @@ const Settings = preload("res://core/settings.gd")
 const SettingsPanel = preload("res://scenes/settings_panel.gd")
 const UniversePicker = preload("res://scenes/universe_picker.gd")
 const ShareCard = preload("res://scenes/share_card.gd")
+const Wardrobe = preload("res://scenes/wardrobe.gd")
+const Notebook = preload("res://scenes/notebook.gd")
+
+## Cosmic events. All of them come once, in random order, before any repeats.
+const EVENTS := ["meteor_shower", "supernova", "rogue_planet", "party", "whale", "trader", "wormhole", "sneeze", "sale", "ducks"]
+const EVENT_ART_DIR := "res://art/sprites/events/"
+const DUCKS := 7
+## A pat this soon after a sneeze counts as "bless you".
+const BLESS_SECONDS := 8.0
 
 ## Set by the title screen before this scene enters the tree.
 var save_path := "user://save.json"
@@ -55,6 +64,8 @@ Milestones: owning 25 of a generator doubles it for good.
 Collapse: when a run has earned enough stardust, the Collapse button lights up. Pressing it resets your generators and upgrades, and gives Dark Matter. Each Dark Matter adds +25% to all production, forever, so the next run goes faster. You then choose which universe to wake up in; each has its own rule.
 
 Perks (Perks tab) cost Dark Matter but never lower its bonus.
+
+Pip's notebook (Story tab): friends, events, universes and secrets each leave a page. Find them all to learn who put out the stars.
 
 Goal: own 5 Quasar Wells, then buy The Big Bang to see the ending. You can keep playing after.
 
@@ -127,7 +138,15 @@ var _party_player: AudioStreamPlayer
 var _party_time := 0.0
 ## Songs still to come before any repeats.
 var _party_queue: Array = []
-var _share_button: Button
+## Holds the Dress up and Share buttons.
+var _corner: HBoxContainer
+var _event_queue: Array = []
+## Seconds left to say bless you after a sneeze.
+var _bless_timer := 0.0
+## The last letters typed, for the secret word.
+var _typed := ""
+var _notebook_button: Button
+var _notes_known := 0
 var _fps_label: Label
 ## Longest frame since the last FPS reading, in seconds: shows hitches an average hides.
 var _slowest_frame := 0.0
@@ -181,6 +200,8 @@ func _ready() -> void:
 	_build_friend_tiles()
 	_build_tabs()
 	_cosmos.planet_poked.connect(_unlock_secret.bind("gentle_please"))
+	_cosmos.planet_clicked.connect(_on_planet_clicked)
+	_notes_known = state.found_notes().size()
 	_build_requests()
 	_build_power_bar()
 	_build_challenge_buttons()
@@ -207,6 +228,8 @@ func _process(delta: float) -> void:
 	if _autosave_timer >= AUTOSAVE_INTERVAL:
 		_autosave_timer = 0.0
 		_save()
+		if Time.get_time_dict_from_system()["hour"] in [2, 3]:
+			_unlock_secret("night_owl")
 	_update_count_up(delta)
 	_update_production_pulses(delta)
 	_update_comets(delta)
@@ -228,6 +251,20 @@ func _input(event: InputEvent) -> void:
 		_idle_time = 0.0
 		if _cosmos.end_nap():
 			_unlock_secret("let_it_rest")
+	if event is InputEventKey and event.pressed and not event.echo and event.unicode > 0:
+		_typed = (_typed + char(event.unicode)).to_lower().right(3)
+		if _typed == "pip":
+			_float_at(_cosmos, "Pip: Yes? That's me!", COLOR_MILESTONE)
+			_unlock_secret("secret_word")
+
+
+func _on_planet_clicked() -> void:
+	if not _party.is_empty():
+		_unlock_secret("dance_partner")
+	if _bless_timer > 0.0:
+		_bless_timer = 0.0
+		_float_at(_cosmos, "Thank you!", Color(1.0, 0.75, 0.8))
+		_unlock_secret("bless_you")
 
 
 func _unlock_secret(achievement_id: String) -> void:
@@ -449,11 +486,30 @@ func _achievement_icon(def: Dictionary) -> Texture2D:
 			return _load_icon(UPGRADE_BADGE_DIR + "finale.png")
 		"companion":
 			return _load_icon(COMPANION_DIR + def["companion"] + ".png")
+		"companions_met":
+			return _load_icon(COMPANION_DIR + "bolt.png")
+		"notes", "note":
+			return _load_icon(UI_ICON_DIR + "story.png")
+		"outfits":
+			return _load_icon(UI_ICON_DIR + "shard.png")
 	return _load_icon(STAR_ICON)
 
 
 ## The story as a gallery of paintings; locked chapters stay dark so players see more is coming.
 func _build_story_tiles() -> void:
+	var scroll := _story_grid.get_parent()
+	scroll.remove_child(_story_grid)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 12)
+	scroll.add_child(column)
+	_notebook_button = Button.new()
+	_notebook_button.icon = _load_icon(UI_ICON_DIR + "story.png")
+	_notebook_button.expand_icon = true
+	_notebook_button.custom_minimum_size = Vector2(0, 56)
+	_notebook_button.pressed.connect(_open_notebook)
+	column.add_child(_notebook_button)
+	column.add_child(_story_grid)
 	for index in _content["story"].size():
 		var chapter: Dictionary = _content["story"][index]
 		var tile := Button.new()
@@ -651,7 +707,6 @@ func _build_desk_mode() -> void:
 
 func _enter_desk_mode() -> void:
 	_power_bar.visible = false
-	_share_button.visible = false
 	_desk.enter(_margin, _cosmos)
 	_refresh()
 
@@ -659,7 +714,6 @@ func _enter_desk_mode() -> void:
 func _leave_desk_mode() -> void:
 	_desk.leave(_margin, _cosmos)
 	_power_bar.visible = not _desk.active
-	_share_button.visible = not _desk.active
 	_refresh()
 	# Chapters that unlocked meanwhile had no room to play.
 	if not _desk.active and not is_instance_valid(_story_open):
@@ -695,6 +749,33 @@ func _open_share_card() -> void:
 	var card := ShareCard.new()
 	add_child(card)
 	card.open(state, _orbit_icons())
+
+
+func _open_wardrobe() -> void:
+	var wardrobe := Wardrobe.new()
+	add_child(wardrobe)
+	wardrobe.open(state)
+	wardrobe.changed.connect(func() -> void:
+		_play("upgrade")
+		_save()
+		_refresh())
+
+
+func _open_notebook() -> void:
+	var notebook := Notebook.new()
+	add_child(notebook)
+	notebook.open(state)
+
+
+## Says when a new page turns up. The last page opens by itself.
+func _announce_notes() -> void:
+	var found: Array = state.found_notes()
+	_notebook_button.text = "Pip's notebook   %d of %d pages" % [found.size(), state.note_defs.size()]
+	if found.size() > _notes_known:
+		_float_at(_cosmos, "New page in Pip's notebook!", Color(0.8, 0.75, 1.0), Vector2(0, -40))
+		if found.size() == state.note_defs.size() and not _desk.active:
+			_open_notebook()
+	_notes_known = found.size()
 
 
 ## Generator id -> icon, for each kind owned.
@@ -996,14 +1077,18 @@ func _build_power_bar() -> void:
 	_cosmos.add_child(_power_bar)
 	_power_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_power_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
-	_share_button = Button.new()
-	_share_button.text = "Share"
-	_share_button.tooltip_text = "Make a picture of your universe"
-	_share_button.z_index = 6
-	_share_button.pressed.connect(_open_share_card)
-	_cosmos.add_child(_share_button)
-	_share_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_share_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
+	_corner = HBoxContainer.new()
+	_corner.add_theme_constant_override("separation", 6)
+	_corner.z_index = 6
+	_cosmos.add_child(_corner)
+	for entry in [["Dress up", "Outfits for the planet", _open_wardrobe], ["Share", "Make a picture of your universe", _open_share_card]]:
+		var button := Button.new()
+		button.text = entry[0]
+		button.tooltip_text = entry[1]
+		button.pressed.connect(entry[2])
+		_corner.add_child(button)
+	_corner.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_corner.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
 
 
 func _refresh_powers() -> void:
@@ -1017,11 +1102,18 @@ func _refresh_powers() -> void:
 		_power_buttons.clear()
 		for id in ids:
 			var button := Button.new()
-			button.icon = _load_icon(COMPANION_DIR + id + ".png")
-			button.expand_icon = true
-			button.custom_minimum_size = Vector2(52, 52)
+			# Not the button's own icon: the button's padding would leave it tiny.
+			var portrait := TextureRect.new()
+			portrait.texture = _load_icon(COMPANION_DIR + id + ".png")
+			portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			portrait.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 4)
+			button.add_child(portrait)
+			# Smaller once there are many, so they stay on one row.
+			button.custom_minimum_size = Vector2(52, 52) if ids.size() <= 9 else Vector2(42, 42)
 			button.pressed.connect(_on_power_pressed.bind(id))
-			# The countdown sits on top of the portrait; as button text it would squeeze the icon away.
+			# The countdown sits on top of the portrait.
 			var wait_label := Label.new()
 			wait_label.name = "Wait"
 			wait_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1077,10 +1169,10 @@ func _spawn_stars(count: int) -> void:
 		get_tree().create_timer(0.7 * i).timeout.connect(_spawn_comet)
 
 
-## Every few minutes something happens in the sky: a meteor shower, a supernova,
-## a rogue planet or a dance party. Nothing starts behind an open story chapter.
+## Every few minutes something happens in the sky. Nothing starts behind an open story chapter.
 func _update_events(delta: float) -> void:
 	_update_party(delta)
+	_bless_timer -= delta
 	if is_instance_valid(_story_open):
 		return
 	_event_timer -= delta * state.universe_value("events")
@@ -1088,20 +1180,142 @@ func _update_events(delta: float) -> void:
 		return
 	var interval: Array = _content["config"].get("event_interval", [180, 300])
 	_event_timer = _rng.randf_range(float(interval[0]), float(interval[1]))
-	match _rng.randi_range(0, 3):
-		0:
+	if _event_queue.is_empty():
+		_event_queue = EVENTS.duplicate()
+		_event_queue.shuffle()
+	_start_event(_event_queue.pop_back())
+
+
+func _start_event(event_name: String) -> void:
+	state.mark_seen(event_name)
+	match event_name:
+		"meteor_shower":
 			_float_at(_cosmos, "Meteor shower! Catch the stars!", Color(0.7, 0.88, 1.0))
 			_spawn_stars(6)
-		1:
+		"supernova":
 			state.add_boost("Supernova", GameState.ALL_GENERATORS, 3.0, 60.0)
 			_play("collapse")
 			_shake(8.0)
 			_cosmos.pulse(2.0)
 			_float_at(_cosmos, "Supernova! Everything x3 for 60 s", COLOR_MILESTONE)
-		2:
+		"rogue_planet":
 			_spawn_rogue_planet()
-		3:
+		"party":
 			_start_party()
+		"whale":
+			_spawn_whale()
+		"trader":
+			_spawn_trader()
+		"wormhole":
+			_spawn_wormhole()
+		"sneeze":
+			_start_sneeze()
+		"sale":
+			state.add_boost("Half-price sale", GameState.GENERATOR_COST, 0.5, 45.0)
+			_play("milestone")
+			_float_at(_cosmos, "Cosmic sale! Generators half price for 45 s", COLOR_MILESTONE)
+		"ducks":
+			_spawn_ducks()
+
+
+## Something clickable that drifts across the space picture from right to left.
+func _drifter(texture: Texture2D, side: float, seconds: float, tip: String) -> TextureButton:
+	var node := TextureButton.new()
+	node.texture_normal = texture
+	node.ignore_texture_size = true
+	node.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
+	node.size = Vector2(side, side)
+	node.pivot_offset = node.size / 2.0
+	node.z_index = 5
+	node.tooltip_text = tip
+	var area: Vector2 = _cosmos.size
+	node.position = Vector2(area.x + 20.0, _rng.randf_range(10.0, maxf(10.0, area.y - side - 10.0)))
+	_cosmos.add_child(node)
+	var drift := node.create_tween()
+	drift.tween_property(node, "position:x", -side - 20.0, seconds)
+	drift.tween_callback(node.queue_free)
+	return node
+
+
+func _wobble(node: Control) -> void:
+	var wobble := node.create_tween()
+	wobble.tween_property(node, "scale", Vector2(1.2, 0.85), 0.05)
+	wobble.tween_property(node, "scale", Vector2.ONE, 0.2)
+
+
+## A space whale; petting it once is worth five minutes of stardust.
+func _spawn_whale() -> void:
+	var whale := _drifter(_load_icon(EVENT_ART_DIR + "whale.png"), 150.0, 26.0, "A space whale! It looks like it wants a pat.")
+	_float_at(_cosmos, "Something very big swims by...", Color(0.6, 0.8, 1.0))
+	whale.pressed.connect(func() -> void:
+		_wobble(whale)
+		var amount: RefCounted = state.grant_seconds(300.0)
+		_play("milestone")
+		_float_at(whale, "Wooooo! +%s stardust" % amount.to_display_string(), Color(0.6, 0.8, 1.0))
+		_unlock_secret("whale_song"), CONNECT_ONE_SHOT)
+
+
+## A travelling trader who gives a present: Star Shards, or sometimes an outfit.
+func _spawn_trader() -> void:
+	var trader := _drifter(_load_icon(EVENT_ART_DIR + "trader.png"), 110.0, 22.0, "The travelling trader has something for you.")
+	_float_at(_cosmos, "\"The usual?\" A trader stops by", Color(0.8, 0.95, 0.65))
+	trader.pressed.connect(func() -> void:
+		_wobble(trader)
+		var gift: Dictionary = state.trader_gift()
+		_play("milestone")
+		if gift.has("outfit"):
+			_float_at(trader, "A present for the planet: %s!" % GameState.find_def(state.outfit_defs, gift["outfit"])["name"], COLOR_MILESTONE)
+		else:
+			_float_at(trader, "+%d Star Shards" % gift["shards"], Color(0.7, 0.88, 1.0))
+		_refresh(), CONNECT_ONE_SHOT)
+
+
+## A spinning hole; clicking it skips ten minutes ahead and readies every friend power.
+func _spawn_wormhole() -> void:
+	var hole := _drifter(_load_icon(UI_ICON_DIR + "dark_matter.png"), 96.0, 18.0, "A wormhole! Jump in?")
+	_float_at(_cosmos, "A wormhole opens!", Color(0.8, 0.7, 1.0))
+	var spin := hole.create_tween().set_loops()
+	spin.tween_property(hole, "rotation", TAU, 3.0).from(0.0)
+	hole.pressed.connect(func() -> void:
+		var amount: RefCounted = state.grant_seconds(600.0)
+		state.power_cooldowns.clear()
+		_play("collapse")
+		_shake(6.0)
+		_float_at(hole, "10 minutes later... +%s, and all powers ready" % amount.to_display_string(), COLOR_MILESTONE)
+		hole.queue_free()
+		_refresh())
+
+
+## The planet sneezes: a puff of stardust and a few loose stars.
+func _start_sneeze() -> void:
+	var sneeze := create_tween()
+	sneeze.tween_interval(_cosmos.sneeze())
+	sneeze.tween_callback(func() -> void:
+		var amount: RefCounted = state.grant_seconds(120.0)
+		_play("collapse")
+		_shake(10.0)
+		_float_at(_cosmos, "The planet sneezed! +%s stardust" % amount.to_display_string(), COLOR_GAIN)
+		_spawn_stars(3)
+		_bless_timer = BLESS_SECONDS)
+
+
+## A parade of little ducks, each worth some stardust. Catching all of them is a secret.
+func _spawn_ducks() -> void:
+	_float_at(_cosmos, "Quack! A duck parade!", Color(1.0, 0.85, 0.35))
+	var caught := [0]
+	var line := create_tween()
+	for i in DUCKS:
+		line.tween_callback(func() -> void:
+			var duck := _drifter(_load_icon(COMPANION_DIR + "captain_quack.png"), 58.0, 14.0, "Quack!")
+			duck.pressed.connect(func() -> void:
+				caught[0] += 1
+				_play("buy")
+				var amount: RefCounted = state.grant_seconds(30.0)
+				_float_at(duck, "Quack! +%s" % amount.to_display_string(), Color(1.0, 0.85, 0.35))
+				duck.queue_free()
+				if caught[0] == DUCKS:
+					_unlock_secret("ducks_in_a_row")))
+		line.tween_interval(1.3)
 
 
 ## A silly song: the sky goes disco, everything bounces, and production doubles until it ends.
@@ -1152,29 +1366,14 @@ func _end_party() -> void:
 
 ## A purple planet drifts across; five clicks crack it open for three minutes of stardust.
 func _spawn_rogue_planet() -> void:
-	var planet := TextureButton.new()
-	planet.texture_normal = load("res://art/sprites/planet.png")
-	planet.ignore_texture_size = true
-	planet.stretch_mode = TextureButton.STRETCH_KEEP_ASPECT_CENTERED
-	planet.size = Vector2(90, 90)
-	planet.pivot_offset = planet.size / 2.0
+	var planet := _drifter(load("res://art/sprites/planet.png"), 90.0, 20.0, "A rogue planet! Click it 5 times to crack it open.")
 	planet.modulate = Color(0.75, 0.6, 1.25)
-	planet.z_index = 5
-	planet.tooltip_text = "A rogue planet! Click it 5 times to crack it open."
-	var area: Vector2 = _cosmos.size
-	planet.position = Vector2(area.x + 20.0, _rng.randf_range(10.0, area.y - 100.0))
-	_cosmos.add_child(planet)
-	var drift := create_tween()
-	drift.tween_property(planet, "position:x", -110.0, 20.0)
-	drift.tween_callback(planet.queue_free)
 	_float_at(_cosmos, "A rogue planet drifts by...", Color(0.8, 0.7, 1.0))
 	var hits := [0]
 	planet.pressed.connect(func() -> void:
 		hits[0] += 1
 		_play("buy")
-		var wobble := planet.create_tween()
-		wobble.tween_property(planet, "scale", Vector2(1.2, 0.85), 0.05)
-		wobble.tween_property(planet, "scale", Vector2.ONE, 0.2)
+		_wobble(planet)
 		if hits[0] < 5:
 			return
 		var amount: RefCounted = state.grant_seconds(180.0)
@@ -1356,6 +1555,10 @@ func _refresh() -> void:
 	_rate_label.tooltip_text = state.universe_def().get("description", "")
 	_cosmos.set_sky(state.relight(), state.universe_def())
 	_cosmos.set_generators(_orbit_icons())
+	_cosmos.set_outfits(state.outfits_worn)
+	_announce_notes()
+	# Hidden during a party, when long lyrics need the space.
+	_corner.visible = _party.is_empty() and not _desk.active
 
 	var has_dark_matter: bool = state.prestige_count > 0 or state.dark_matter > 0.0
 	_dm_box.visible = has_dark_matter
@@ -1487,7 +1690,7 @@ func _refresh_upgrades() -> void:
 		var id: String = def["id"]
 		if not state.is_upgrade_purchased(id) and not state.is_upgrade_unlocked(id):
 			locked.append(id)
-	locked.sort_custom(func(a: String, b: String) -> bool: return state.upgrade_cost(a).cmp(state.upgrade_cost(b)) < 0)
+	state.sort_by_cost(locked)
 	shown.append_array(locked.slice(0, LOCKED_PREVIEW))
 
 	if shown != _shown_upgrades:

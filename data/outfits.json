@@ -1,0 +1,14 @@
+[
+	{"id": "red_nose", "name": "Red Nose", "slot": "nose", "cost": 3, "description": "Honks in space, where no one can hear it."},
+	{"id": "googly_eyes", "name": "Googly Eyes", "slot": "eyes", "cost": 4, "description": "It has been watching you this whole time."},
+	{"id": "party_hat", "name": "Party Hat", "slot": "head", "cost": 4, "description": "Left over from the last night of the last universe."},
+	{"id": "moustache", "name": "Moustache", "slot": "mouth", "cost": 5, "description": "The trader swears it is not his."},
+	{"id": "bow_tie", "name": "Bow Tie", "slot": "neck", "cost": 5, "description": "For formal occasions, such as beginnings."},
+	{"id": "sunglasses", "name": "Sunglasses", "slot": "eyes", "cost": 6, "description": "A strange thing to pack for a sky with no suns."},
+	{"id": "propeller_cap", "name": "Propeller Cap", "slot": "head", "cost": 6, "description": "Child size. Planet size. Somehow both."},
+	{"id": "wise_beard", "name": "Wise Beard", "slot": "mouth", "cost": 8, "description": "Makes it look old. It is not old at all."},
+	{"id": "monocle", "name": "Monocle", "slot": "eyes", "cost": 8, "description": "To read very small carvings on very old wells."},
+	{"id": "wizard_hat", "name": "Wizard Hat", "slot": "head", "cost": 10, "description": "A label inside says: property of the Lighthouse."},
+	{"id": "rings", "name": "Rings", "slot": "ring", "cost": 12, "description": "Made of dust that never found its way in."},
+	{"id": "crown", "name": "Crown", "slot": "head", "cost": 15, "description": "It fits perfectly. It was made to."}
+]

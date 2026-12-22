@@ -17,7 +17,7 @@
 		"milestone": 2,
 		"achievement": 1,
 		"collapse": 3,
-		"request": 2
+		"request": 2, "trader": 3
 	},
 	"golden_comet_chance": 0.01,
 	"minigame_cooldown": 1800,
