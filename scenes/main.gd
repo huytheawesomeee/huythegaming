@@ -13,6 +13,9 @@ const Guide = preload("res://core/guide.gd")
 const StoryPlayer = preload("res://scenes/story_player.gd")
 const CapsuleOpening = preload("res://scenes/capsule_opening.gd")
 const Arcade = preload("res://scenes/arcade.gd")
+const DeskMode = preload("res://scenes/desk_mode.gd")
+const Settings = preload("res://core/settings.gd")
+const SettingsPanel = preload("res://scenes/settings_panel.gd")
 
 ## Set by the title screen before this scene enters the tree.
 var save_path := "user://save.json"
@@ -113,6 +116,11 @@ var _shown_log := 0.0
 var _tweens: Dictionary = {}
 var _sfx: Dictionary = {}
 var _buy_mode := 1
+var _desk := DeskMode.new()
+var _fps_label: Label
+## Longest frame since the last FPS reading, in seconds: shows hitches an average hides.
+var _slowest_frame := 0.0
+var _fps_timer := 0.0
 
 @onready var _margin: MarginContainer = $Margin
 @onready var _top_bar: HBoxContainer = $Margin/Root/TopBar
@@ -176,10 +184,12 @@ func _ready() -> void:
 	_prestige_button.icon = _load_icon(UI_ICON_DIR + "dark_matter.png")
 	_prestige_button.expand_icon = true
 	_build_guide()
+	_build_desk_mode()
 	_refresh()
 
 
 func _process(delta: float) -> void:
+	_update_fps(delta)
 	_refresh_timer += delta
 	state.advance(delta)
 	_autosave_timer += delta
@@ -224,6 +234,7 @@ func _setup_sfx() -> void:
 	for key in SFX_FILES:
 		var player := AudioStreamPlayer.new()
 		player.stream = load(SFX_FILES[key])
+		player.bus = &"Sfx"
 		add_child(player)
 		_sfx[key] = player
 
@@ -575,10 +586,64 @@ func _build_guide() -> void:
 	arcade_button.tooltip_text = "Mini games that pay Star Shards"
 	arcade_button.pressed.connect(_open_arcade)
 	_top_bar.add_child(arcade_button)
+	var desk_button := Button.new()
+	desk_button.text = "Desk Mode"
+	desk_button.tooltip_text = "Shrink to a small strip that stays on top while you do other things"
+	desk_button.pressed.connect(_enter_desk_mode)
+	_top_bar.add_child(desk_button)
+	var settings_button := Button.new()
+	settings_button.text = "Settings"
+	settings_button.pressed.connect(func() -> void: add_child(SettingsPanel.new()))
+	_top_bar.add_child(settings_button)
+	# A long list of boosts must not push the buttons off the screen.
+	_rate_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_top_bar.add_child(_icon_button("help.png", "How to play", rules.popup_centered))
 	_top_bar.add_child(_icon_button("home.png", "Save and go to the main menu", func() -> void:
 		_save()
 		get_tree().change_scene_to_file("res://scenes/title.tscn")))
+
+
+func _build_desk_mode() -> void:
+	var columns := _cosmos.get_parent().get_parent()
+	columns.add_child(_desk)
+	columns.move_child(_desk, 0)
+	_desk.expand_pressed.connect(_leave_desk_mode)
+	_desk.buy_pressed.connect(func() -> void:
+		if state.buy_everything():
+			_play("buy")
+			_cosmos.pulse(1.0)
+		_refresh())
+	_fps_label = Label.new()
+	_fps_label.z_index = 70
+	_fps_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fps_label.add_theme_font_size_override("font_size", 13)
+	_fps_label.position = Vector2(6, 2)
+	add_child(_fps_label)
+
+
+func _enter_desk_mode() -> void:
+	_power_bar.visible = false
+	_desk.enter(_margin, _cosmos)
+	_refresh()
+
+
+func _leave_desk_mode() -> void:
+	_desk.leave(_margin, _cosmos)
+	_power_bar.visible = not _desk.active
+	_refresh()
+	# Chapters that unlocked meanwhile had no room to play.
+	if not _desk.active and not is_instance_valid(_story_open):
+		_next_story()
+
+
+func _update_fps(delta: float) -> void:
+	_fps_label.visible = Settings.values["show_fps"]
+	_slowest_frame = maxf(_slowest_frame, delta)
+	_fps_timer += delta
+	if _fps_timer >= 1.0:
+		_fps_label.text = "%d fps, slowest frame %d ms" % [Engine.get_frames_per_second(), roundi(_slowest_frame * 1000.0)]
+		_fps_timer = 0.0
+		_slowest_frame = 0.0
 
 
 func _flat_box(color: Color) -> StyleBoxFlat:
@@ -620,7 +685,7 @@ func _show_story(chapter: Dictionary, celebrate := false) -> void:
 
 
 func _next_story() -> void:
-	if _story_queue.is_empty() or not is_inside_tree():
+	if _story_queue.is_empty() or not is_inside_tree() or _desk.active:
 		return
 	var next: Array = _story_queue.pop_front()
 	var player: ColorRect = StoryPlayer.new()
@@ -633,7 +698,7 @@ func _next_story() -> void:
 
 func _refresh_guide() -> void:
 	var text := Guide.current_text(state)
-	_guide_banner.visible = not text.is_empty()
+	_guide_banner.visible = not text.is_empty() and not _desk.active
 	_guide_label.text = text
 	var target := _guide_target_for(Guide.current_id(state))
 	if target == _guide_target:
@@ -1128,9 +1193,13 @@ func _shake(strength: float) -> void:
 ## Shows a floating message above the centre of a control.
 func _float_at(control: Control, message: String, color: Color, offset := Vector2.ZERO) -> void:
 	var local: Vector2 = control.get_global_rect().get_center() - get_global_rect().position
+	var at := local - Vector2(0, control.size.y / 2.0) + offset
+	if _desk.active:
+		# Messages rise about 60 px, so in the short strip they start near the bottom.
+		at.y = size.y * 0.6
 	var label: Label = FloatingText.new()
 	add_child(label)
-	label.show_message(message, local - Vector2(0, control.size.y / 2.0) + offset, color)
+	label.show_message(message, at, color)
 
 
 func _replace_tween(owner_node: Object) -> Tween:
@@ -1152,6 +1221,8 @@ func _refresh() -> void:
 		_rate_label.text += "   %s %ds" % [boost["name"], ceili(boost["seconds_left"])]
 	if state.active_challenge != "":
 		_rate_label.text += "   Challenge: %s" % state.challenge_def(state.active_challenge)["name"]
+	_desk.stardust.text = _currency_label.text
+	_desk.status.text = "Ready to collapse! Expand" if state.can_prestige() else _rate_label.text
 	var orbit_icons := {}
 	for def in _content["generators"]:
 		if state.owned_count(def["id"]) > 0:

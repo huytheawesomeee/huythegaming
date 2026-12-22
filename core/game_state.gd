@@ -232,6 +232,17 @@ func buy(generator_id: String) -> bool:
 	return buy_many(generator_id, 1)
 
 
+## Desk Mode's Buy button: every affordable upgrade, then as many generators as
+## possible, best first. Returns true if anything was bought.
+func buy_everything() -> bool:
+	var bought := buy_all_affordable_upgrades() > 0
+	for i in range(generators.size() - 1, -1, -1):
+		var id: String = generators[i]["id"]
+		if buy_many(id, max_affordable(id)):
+			bought = true
+	return bought
+
+
 # --- Upgrades ---------------------------------------------------------------
 
 func upgrade_def(upgrade_id: String) -> Dictionary:

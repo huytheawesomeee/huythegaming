@@ -12,6 +12,10 @@ const DOT_SIZE := 16.0
 const POKE_GAP := 0.8
 const POKE_STREAK := 10
 
+## The size the scene is drawn for. A smaller panel (Desk Mode) shrinks the planet and orbits.
+const FULL_SIZE := Vector2(760, 240)
+const PLANET_SIZE := 150.0
+
 ## Emitted when the planet has been poked POKE_STREAK times in a row.
 signal planet_poked
 
@@ -41,7 +45,7 @@ func _ready() -> void:
 	add_child(background)
 
 	_star_texture = load("res://art/sprites/star.png")
-	_planet = _sprite("res://art/sprites/planet.png", 150)
+	_planet = _sprite("res://art/sprites/planet.png", PLANET_SIZE)
 	_planet.mouse_filter = Control.MOUSE_FILTER_STOP
 	_planet.gui_input.connect(_on_planet_input)
 
@@ -88,8 +92,15 @@ func _layout() -> void:
 		return
 	var w := size.x
 	var h := size.y
+	var side := PLANET_SIZE * _fit().y
+	_planet.custom_minimum_size = Vector2(side, side)
+	_planet.size = Vector2(side, side)
 	_place(_planet, Vector2(w * 0.5, h * 0.5))
 	_sparkles.position = _planet.position + _planet.size / 2.0
+
+
+func _fit() -> Vector2:
+	return (size / FULL_SIZE).min(Vector2.ONE)
 
 
 func _place(node: Control, center: Vector2) -> void:
@@ -239,11 +250,12 @@ func _planet_center() -> Vector2:
 func _process(delta: float) -> void:
 	_time += delta
 	var center := _planet_center()
+	var fit := _fit()
 	var i := 0
 	for id in _orbiters:
 		# Tilted ellipses: inner orbits are faster. Icons behind the planet draw under it.
-		var rx := 105.0 + 28.0 * i
-		var ry := 34.0 + 6.0 * i
+		var rx := (105.0 + 28.0 * i) * fit.x
+		var ry := (34.0 + 6.0 * i) * fit.y
 		var angle := _time * 0.6 / (1.0 + i * 0.35) + i * 2.4
 		var icon: TextureRect = _orbiters[id]
 		icon.position = center + Vector2(cos(angle) * rx, sin(angle) * ry) - icon.size / 2.0

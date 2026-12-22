@@ -5,6 +5,8 @@ extends Control
 const Content = preload("res://core/content.gd")
 const SaveSystem = preload("res://core/save_system.gd")
 const GameState = preload("res://core/game_state.gd")
+const Settings = preload("res://core/settings.gd")
+const SettingsPanel = preload("res://scenes/settings_panel.gd")
 const MAIN_SCENE := "res://scenes/main.tscn"
 
 var _content: Dictionary
@@ -14,6 +16,7 @@ var _delete_slot := 0
 
 
 func _ready() -> void:
+	Settings.load_settings()
 	_content = Content.load_all()
 	# The game was called Cosmic Incremental; its saves lived in a folder of that name.
 	SaveSystem.import_legacy_saves(OS.get_user_data_dir().get_base_dir().path_join("Cosmic Incremental"), "user://")
@@ -29,6 +32,7 @@ func _ready() -> void:
 	var stream: AudioStream = load("res://audio/music/title.mp3")
 	stream.loop = true
 	music.stream = stream
+	music.bus = &"Music"
 	add_child(music)
 	music.play()
 
@@ -60,11 +64,20 @@ func _ready() -> void:
 	_slot_list.add_theme_constant_override("separation", 12)
 	column.add_child(_slot_list)
 
+	var bottom_row := HBoxContainer.new()
+	bottom_row.add_theme_constant_override("separation", 12)
+	column.add_child(bottom_row)
+	var settings := Button.new()
+	settings.text = "Settings"
+	settings.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	settings.pressed.connect(func() -> void: add_child(SettingsPanel.new()))
+	bottom_row.add_child(settings)
 	var quit := Button.new()
 	quit.text = "Quit"
+	quit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	quit.custom_minimum_size = Vector2(0, 40)
 	quit.pressed.connect(get_tree().quit)
-	column.add_child(quit)
+	bottom_row.add_child(quit)
 
 	_delete_dialog = ConfirmationDialog.new()
 	_delete_dialog.title = "Delete this save?"

@@ -12,6 +12,7 @@ func show_chapter(def: Dictionary, celebrate := false) -> void:
 	if celebrate and ResourceLoader.exists(CELEBRATE_MUSIC):
 		var music := AudioStreamPlayer.new()
 		music.stream = load(CELEBRATE_MUSIC)
+		music.bus = &"Music"
 		add_child(music)
 		music.play()
 		# The track is a minute long; play its opening, then fade out.
