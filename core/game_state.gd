@@ -67,6 +67,8 @@ var power_cooldowns: Dictionary = {}
 ## Arcade game id -> seconds until it pays shards again.
 var game_cooldowns: Dictionary = {}
 var minigame_cooldown := 600.0
+## Shards an arcade game pays for 0, 1, 2 and 3 stars.
+var minigame_shards: Array = [0, 1, 1, 2]
 ## Timed multipliers from friend powers and events, not saved:
 ## {"name", "target" (generator id or "all"), "multiplier", "seconds_left"}.
 var boosts: Array = []
@@ -76,6 +78,10 @@ var active_challenge := ""
 var next_challenge := ""
 ## Challenges finished; each adds its reward to all production for good.
 var completed_challenges: Array = []
+## Universe this run is in, or "" for the first one, which has no rule.
+var universe := ""
+## Universe ids to choose from after a collapse. Empty once one is chosen.
+var universe_offer: Array = []
 var rng := RandomNumberGenerator.new()
 
 var generators: Array = []
@@ -86,6 +92,9 @@ var perks: Array = []
 var companion_defs: Array = []
 var capsule_defs: Array = []
 var challenge_defs: Array = []
+var universe_defs: Array = []
+## Lifetime stardust that relights almost all of the sky; see relight().
+var relight_goal := 1e13
 var variant_defs: Array = [{"id": "classic", "name": "Classic", "weight": 1, "boost": 1.0}]
 ## Stardust needed for the first collapse. Each collapse multiplies it by
 ## prestige_threshold_growth, so later runs take about as long as earlier ones.
@@ -116,6 +125,7 @@ func _init(content: Dictionary = {}) -> void:
 	companion_defs = content.get("companions", [])
 	capsule_defs = content.get("capsules", [{"id": "star", "name": "Star Capsule", "cost": 5}])
 	challenge_defs = content.get("challenges", [])
+	universe_defs = content.get("universes", [])
 	rng.randomize()
 	if not content.get("variants", []).is_empty():
 		variant_defs = content["variants"]
@@ -129,6 +139,8 @@ func _init(content: Dictionary = {}) -> void:
 	companion_max_level = int(config.get("companion_max_level", companion_max_level))
 	rarity_weights = config.get("rarity_weights", rarity_weights)
 	shard_rewards = config.get("shard_rewards", shard_rewards)
+	minigame_shards = config.get("minigame_shards", minigame_shards)
+	relight_goal = float(config.get("relight_goal", relight_goal))
 	minigame_cooldown = float(config.get("minigame_cooldown", minigame_cooldown))
 	for def in generators:
 		owned[def["id"]] = 0
@@ -155,7 +167,7 @@ func cost_of(generator_id: String) -> RefCounted:
 	var log_scale := steps * log(float(def["cost_growth"])) / log(10.0)
 	var whole := int(floor(log_scale))
 	var scale: RefCounted = BigNumber.new(pow(10.0, log_scale - whole), whole)
-	var base := float(def["base_cost"]) * _perk_product("generator_cost")
+	var base := float(def["base_cost"]) * _perk_product("generator_cost") * universe_value("generator_cost")
 	return BigNumber.new(base).mul(scale)
 
 
@@ -253,7 +265,9 @@ func upgrade_cost(upgrade_id: String) -> RefCounted:
 	var def := upgrade_def(upgrade_id)
 	if def.is_empty():
 		return BigNumber.new(0.0)
-	return BigNumber.new(float(def["cost"]) * _perk_product("upgrade_cost"))
+	# The finale costs the same in every universe, so a pick never puts the ending further away.
+	var factor := 1.0 if is_finale(upgrade_id) else universe_value("upgrade_cost")
+	return BigNumber.new(float(def["cost"]) * _perk_product("upgrade_cost") * factor)
 
 
 func is_upgrade_purchased(upgrade_id: String) -> bool:
@@ -470,11 +484,15 @@ func generator_multiplier(generator_id: String) -> float:
 			var level := companion_level(def["id"])
 			if level > 0 and (def["target"] == generator_id or def["target"] == ALL_GENERATORS):
 				factor *= 1.0 + float(def["bonus"]) * level * float(best_variant(def["id"]).get("boost", 1.0))
+	var universe_rule := universe_def()
+	if universe_rule.has("small_kinds"):
+		var is_small := generators.find(generator_def(generator_id)) < int(universe_rule["small_kinds"])
+		factor *= float(universe_rule["small_production" if is_small else "big_production"])
 	return factor * _boost_product(generator_id)
 
 
 func global_multiplier() -> float:
-	var factor := (1.0 + dark_matter_bonus_per_unit() * dark_matter) * (1.0 + challenge_bonus()) * _boost_product(ALL_GENERATORS)
+	var factor := (1.0 + dark_matter_bonus_per_unit() * dark_matter) * (1.0 + challenge_bonus()) * _boost_product(ALL_GENERATORS) * universe_value("production")
 	return factor * 0.5 if has_rule("half_speed") else factor
 
 
@@ -577,6 +595,7 @@ func prestige() -> float:
 		completed_challenges.append(active_challenge)
 	active_challenge = next_challenge
 	next_challenge = ""
+	_offer_universes()
 	boosts.clear()
 	_tick_accumulator = 0.0
 	star_shards += int(shard_rewards.get("collapse", 0))
@@ -624,16 +643,17 @@ func game_cooldown(game_id: String) -> float:
 	return float(game_cooldowns.get(game_id, 0.0))
 
 
-## Pays one Star Shard per star (0-3) for an arcade game, unless that game is resting.
+## Pays minigame_shards for an arcade game's stars (0-3), unless that game is resting.
 ## A paid result makes it rest for minigame_cooldown seconds. Returns the shards paid.
 func finish_minigame(game_id: String, stars: int) -> int:
 	stars = clampi(stars, 0, 3)
 	if stars == 0 or game_cooldown(game_id) > 0.0:
 		return 0
-	star_shards += stars
+	var paid := int(minigame_shards[stars])
+	star_shards += paid
 	game_cooldowns[game_id] = minigame_cooldown
 	stats["games"] = int(stats.get("games", 0)) + 1
-	return stars
+	return paid
 
 
 func add_shards(source: String) -> int:
@@ -762,7 +782,7 @@ func grant_seconds(seconds: float) -> RefCounted:
 
 func _run_timers(seconds: float) -> void:
 	for id in power_cooldowns.keys():
-		power_cooldowns[id] = maxf(0.0, float(power_cooldowns[id]) - seconds)
+		power_cooldowns[id] = maxf(0.0, float(power_cooldowns[id]) - seconds * universe_value("power_speed"))
 	for id in game_cooldowns.keys():
 		game_cooldowns[id] = maxf(0.0, float(game_cooldowns[id]) - seconds)
 	for boost in boosts:
@@ -800,6 +820,51 @@ func choose_next_challenge(challenge_id: String) -> bool:
 func give_up_challenge() -> void:
 	active_challenge = ""
 	fill_requests()
+
+
+# --- Universes --------------------------------------------------------------
+
+const UNIVERSE_CHOICES := 3
+
+
+## The current universe's definition, or {} in the first universe.
+func universe_def() -> Dictionary:
+	return find_def(universe_defs, universe)
+
+
+## A multiplier from the current universe, or 1 if it doesn't change that thing.
+func universe_value(key: String) -> float:
+	return float(universe_def().get(key, 1.0)) if universe != "" else 1.0
+
+
+## Offers random universes other than the one just left, which then no longer applies.
+func _offer_universes() -> void:
+	var ids: Array = universe_defs.map(func(def: Dictionary) -> String: return def["id"])
+	ids.erase(universe)
+	universe = ""
+	universe_offer = []
+	while universe_offer.size() < UNIVERSE_CHOICES and not ids.is_empty():
+		universe_offer.append(ids.pop_at(rng.randi_range(0, ids.size() - 1)))
+
+
+func choose_universe(universe_id: String) -> bool:
+	if not universe_offer.has(universe_id):
+		return false
+	universe = universe_id
+	universe_offer = []
+	fill_requests()
+	return true
+
+
+## How much of the sky is lit, from 0 to 1. Follows lifetime stardust, so it never
+## goes back; the last tenth only lights with The Big Bang.
+func relight() -> float:
+	if finished:
+		return 1.0
+	if total_earned.is_zero():
+		return 0.0
+	var share: float = maxf(total_earned.log10_value(), 0.0) / (log(relight_goal) / log(10.0))
+	return 0.9 * minf(pow(share, 1.2), 1.0)
 
 
 # --- Pip's requests ---------------------------------------------------------

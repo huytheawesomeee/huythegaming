@@ -16,6 +16,8 @@ const Arcade = preload("res://scenes/arcade.gd")
 const DeskMode = preload("res://scenes/desk_mode.gd")
 const Settings = preload("res://core/settings.gd")
 const SettingsPanel = preload("res://scenes/settings_panel.gd")
+const UniversePicker = preload("res://scenes/universe_picker.gd")
+const ShareCard = preload("res://scenes/share_card.gd")
 
 ## Set by the title screen before this scene enters the tree.
 var save_path := "user://save.json"
@@ -50,7 +52,7 @@ Upgrades (Upgrades tab) multiply what generators make. New ones unlock as you ow
 
 Milestones: owning 25 of a generator doubles it for good.
 
-Collapse: when a run has earned enough stardust, the Collapse button lights up. Pressing it resets your generators and upgrades, and gives Dark Matter. Each Dark Matter adds +25% to all production, forever, so the next run goes faster.
+Collapse: when a run has earned enough stardust, the Collapse button lights up. Pressing it resets your generators and upgrades, and gives Dark Matter. Each Dark Matter adds +25% to all production, forever, so the next run goes faster. You then choose which universe to wake up in; each has its own rule.
 
 Perks (Perks tab) cost Dark Matter but never lower its bonus.
 
@@ -117,6 +119,9 @@ var _tweens: Dictionary = {}
 var _sfx: Dictionary = {}
 var _buy_mode := 1
 var _desk := DeskMode.new()
+var _music: AudioStreamPlayer
+var _picker: Node
+var _share_button: Button
 var _fps_label: Label
 ## Longest frame since the last FPS reading, in seconds: shows hitches an average hides.
 var _slowest_frame := 0.0
@@ -206,6 +211,7 @@ func _process(delta: float) -> void:
 		_cosmos.start_nap()
 	_announce_milestones()
 	_announce_achievements()
+	_offer_universe_choice()
 	_currency_label.text = _shown_currency_text()
 	if _refresh_timer >= REFRESH_INTERVAL:
 		_refresh()
@@ -237,6 +243,18 @@ func _setup_sfx() -> void:
 		player.bus = &"Sfx"
 		add_child(player)
 		_sfx[key] = player
+
+
+	_music = AudioStreamPlayer.new()
+	var stream: AudioStream = load("res://audio/music/title.mp3")
+	stream.loop = true
+	_music.stream = stream
+	_music.bus = &"Music"
+	# Quieter than on the title screen, and faded in, since it plays for hours.
+	_music.volume_db = -40.0
+	add_child(_music)
+	_music.play()
+	create_tween().tween_property(_music, "volume_db", -9.0, 3.0)
 
 
 func _play(key: String) -> void:
@@ -623,6 +641,7 @@ func _build_desk_mode() -> void:
 
 func _enter_desk_mode() -> void:
 	_power_bar.visible = false
+	_share_button.visible = false
 	_desk.enter(_margin, _cosmos)
 	_refresh()
 
@@ -630,6 +649,7 @@ func _enter_desk_mode() -> void:
 func _leave_desk_mode() -> void:
 	_desk.leave(_margin, _cosmos)
 	_power_bar.visible = not _desk.active
+	_share_button.visible = not _desk.active
 	_refresh()
 	# Chapters that unlocked meanwhile had no room to play.
 	if not _desk.active and not is_instance_valid(_story_open):
@@ -644,6 +664,36 @@ func _update_fps(delta: float) -> void:
 		_fps_label.text = "%d fps, slowest frame %d ms" % [Engine.get_frames_per_second(), roundi(_slowest_frame * 1000.0)]
 		_fps_timer = 0.0
 		_slowest_frame = 0.0
+
+
+## After a collapse, once any new chapter has been read. Also after loading a save made before choosing.
+func _offer_universe_choice() -> void:
+	if state.universe_offer.is_empty() or _desk.active or is_instance_valid(_picker) or is_instance_valid(_story_open):
+		return
+	var picker := UniversePicker.new()
+	_picker = picker
+	add_child(picker)
+	picker.open(state.universe_offer.map(func(id: String) -> Dictionary: return GameState.find_def(state.universe_defs, id)))
+	picker.picked.connect(func(id: String) -> void:
+		state.choose_universe(id)
+		_play("milestone")
+		_save()
+		_refresh())
+
+
+func _open_share_card() -> void:
+	var card := ShareCard.new()
+	add_child(card)
+	card.open(state, _orbit_icons())
+
+
+## Generator id -> icon, for each kind owned.
+func _orbit_icons() -> Dictionary:
+	var icons := {}
+	for def in _content["generators"]:
+		if state.owned_count(def["id"]) > 0:
+			icons[def["id"]] = _generator_rows[def["id"]]["icon"].texture
+	return icons
 
 
 func _flat_box(color: Color) -> StyleBoxFlat:
@@ -693,6 +743,9 @@ func _next_story() -> void:
 	_story_open = player
 	# Deferred, so nothing is added while the whole screen is being freed.
 	player.tree_exited.connect(_next_story, CONNECT_DEFERRED)
+	# A new chapter plays its own tune.
+	_music.stream_paused = next[1]
+	player.tree_exited.connect(func() -> void: _music.stream_paused = false)
 	player.show_chapter(next[0], next[1])
 
 
@@ -794,7 +847,8 @@ func _on_open_capsule_pressed(capsule_id: String) -> void:
 
 ## Every so often a falling star (a Star Shard) crosses the space picture; click it to catch it.
 func _update_comets(delta: float) -> void:
-	_comet_timer -= delta
+	# 0 in a universe with no falling stars: the timer stands still.
+	_comet_timer -= delta * state.universe_value("comets")
 	if _comet_timer > 0.0:
 		return
 	var interval: Array = _content["config"].get("comet_interval", [90, 150])
@@ -846,7 +900,8 @@ func _on_prestige_pressed() -> void:
 	var gain: float = state.prestige_gain()
 	_prestige_dialog.dialog_text = (
 		"You will gain %d Dark Matter (+%d%% production).\n"
-		+ "Generators and upgrades reset. Milestones, perks and achievements are kept."
+		+ "Generators and upgrades reset. Milestones, perks and achievements are kept.\n"
+		+ "Then you choose your next universe."
 	) % [int(gain), int(round(state.dark_matter_bonus_per_unit() * gain * 100.0))]
 	if state.active_challenge != "":
 		var active: Dictionary = state.challenge_def(state.active_challenge)
@@ -928,6 +983,14 @@ func _build_power_bar() -> void:
 	_cosmos.add_child(_power_bar)
 	_power_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_power_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 8)
+	_share_button = Button.new()
+	_share_button.text = "Share"
+	_share_button.tooltip_text = "Make a picture of your universe"
+	_share_button.z_index = 6
+	_share_button.pressed.connect(_open_share_card)
+	_cosmos.add_child(_share_button)
+	_share_button.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_share_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 8)
 
 
 func _refresh_powers() -> void:
@@ -1003,7 +1066,7 @@ func _spawn_stars(count: int) -> void:
 
 ## Every few minutes something happens in the sky: a meteor shower, a supernova or a rogue planet.
 func _update_events(delta: float) -> void:
-	_event_timer -= delta
+	_event_timer -= delta * state.universe_value("events")
 	if _event_timer > 0.0:
 		return
 	var interval: Array = _content["config"].get("event_interval", [180, 300])
@@ -1223,11 +1286,11 @@ func _refresh() -> void:
 		_rate_label.text += "   Challenge: %s" % state.challenge_def(state.active_challenge)["name"]
 	_desk.stardust.text = _currency_label.text
 	_desk.status.text = "Ready to collapse! Expand" if state.can_prestige() else _rate_label.text
-	var orbit_icons := {}
-	for def in _content["generators"]:
-		if state.owned_count(def["id"]) > 0:
-			orbit_icons[def["id"]] = _generator_rows[def["id"]]["icon"].texture
-	_cosmos.set_generators(orbit_icons)
+	if state.universe != "":
+		_rate_label.text += "   %s" % state.universe_def()["name"]
+	_rate_label.tooltip_text = state.universe_def().get("description", "")
+	_cosmos.set_sky(state.relight(), state.universe_def())
+	_cosmos.set_generators(_orbit_icons())
 
 	var has_dark_matter: bool = state.prestige_count > 0 or state.dark_matter > 0.0
 	_dm_box.visible = has_dark_matter

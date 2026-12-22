@@ -71,6 +71,16 @@ def old_pip(rgba):
     return faded
 
 
+def app_icon(title):
+    """Pip's face and spark from the title painting, on a rounded square."""
+    w = title.size[0] / 1920
+    icon = title.convert("RGB").crop([round(v * w) for v in (150, 300, 640, 790)]).resize((512, 512), Image.LANCZOS)
+    corners = Image.new("L", (2048, 2048))
+    ImageDraw.Draw(corners).rounded_rectangle((0, 0, 2047, 2047), 440, fill=255)
+    icon.putalpha(corners.resize((512, 512), Image.LANCZOS))
+    return icon
+
+
 def main():
     (OUT / "generators").mkdir(parents=True, exist_ok=True)
     (OUT / "ui").mkdir(exist_ok=True)
@@ -80,6 +90,7 @@ def main():
         "background.png": Image.open(SRC / "background.jpg").convert("RGB").resize((1120, 480), Image.LANCZOS),
         "title.jpg": Image.open(SRC / "title.jpg").convert("RGB").resize((1920, 1080), Image.LANCZOS),
     }
+    outputs["icon.png"] = app_icon(Image.open(SRC / "title.jpg"))
     for gen_id in GENERATORS:
         outputs[f"generators/{gen_id}.png"] = cut_out(Image.open(SRC / f"{gen_id}.jpg"), 128)
     if (SRC / "capsule.jpg").exists():

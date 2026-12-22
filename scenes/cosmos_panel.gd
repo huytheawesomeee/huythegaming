@@ -5,6 +5,7 @@ extends Control
 ## emitter and plain maths in _process, so they stay cheap.
 
 const FloatingText = preload("res://scenes/floating_text.gd")
+const SKY_SHADER = preload("res://scenes/sky.gdshader")
 const PARTICLE_CAP := 14
 const ORBIT_ICON := 56.0
 const DOT_SIZE := 16.0
@@ -20,6 +21,7 @@ const PLANET_SIZE := 150.0
 signal planet_poked
 
 var _planet: TextureRect
+var _sky: ShaderMaterial
 var _sparkles: CPUParticles2D
 var _star_texture: Texture2D
 ## id -> TextureRect, in the order the generators were added.
@@ -42,6 +44,9 @@ func _ready() -> void:
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	background.z_index = -10
+	_sky = ShaderMaterial.new()
+	_sky.shader = SKY_SHADER
+	background.material = _sky
 	add_child(background)
 
 	_star_texture = load("res://art/sprites/star.png")
@@ -68,6 +73,17 @@ func _ready() -> void:
 	resized.connect(_layout)
 	_layout()
 	_start_idle_animations()
+
+
+## light: 0 (nearly black) to 1 (fully relit). universe: its definition, or {} for the first one.
+func set_sky(light: float, universe: Dictionary) -> void:
+	var tint: Array = universe.get("tint", [1.0, 1.0, 1.0])
+	_sky.set_shader_parameter("light", light)
+	_sky.set_shader_parameter("hue_shift", float(universe.get("hue_shift", 0.0)))
+	_sky.set_shader_parameter("tint", Vector3(tint[0], tint[1], tint[2]))
+	# self_modulate, because the pulse and poke animations use modulate.
+	_planet.self_modulate = Color(tint[0], tint[1], tint[2]) * lerpf(0.45, 1.0, light)
+	_planet.self_modulate.a = 1.0
 
 
 func _sprite(path: String, side: float) -> TextureRect:

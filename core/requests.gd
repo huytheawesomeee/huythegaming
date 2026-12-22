@@ -67,7 +67,8 @@ static func is_done(state, request: Dictionary) -> bool:
 	return progress(state, request) >= 1.0
 
 
-## False for requests the current run can't finish: powers with no friend, or
+## False for requests the current run can't finish: powers with no friend, stars in
+## a universe without them, or
 ## a fourth kind of generator in the Small Sky challenge.
 static func is_possible(state, request: Dictionary) -> bool:
 	match request.get("kind", ""):
@@ -78,7 +79,9 @@ static func is_possible(state, request: Dictionary) -> bool:
 			return request.has("target_log")
 		"powers":
 			return state.has_any_power()
-		"stars", "capsules":
+		"stars":
+			return request.has("start") and request.has("target") and state.universe_value("comets") > 0.0
+		"capsules":
 			return request.has("start") and request.has("target")
 	return false
 

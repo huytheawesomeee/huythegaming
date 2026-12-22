@@ -187,10 +187,10 @@ func test_minigame_pays_then_rests() -> void:
 	var shards: int = state.star_shards
 	assert_eq(state.finish_minigame("memory", 0), 0, "no stars pays nothing")
 	assert_eq(state.game_cooldown("memory"), 0.0, "a 0-star result does not start the rest")
-	assert_eq(state.finish_minigame("memory", 5), 3, "stars are capped at 3")
-	assert_eq(state.star_shards, shards + 3, "one shard per star")
+	assert_eq(state.finish_minigame("memory", 5), 2, "stars are capped at 3, which pays 2")
+	assert_eq(state.star_shards, shards + 2, "and is added")
 	assert_eq(state.finish_minigame("memory", 3), 0, "a resting game pays nothing")
-	assert_eq(state.finish_minigame("echo", 2), 2, "other games are not resting")
+	assert_eq(state.finish_minigame("echo", 2), 1, "other games are not resting")
 	state.advance(state.minigame_cooldown + 1.0)
 	assert_eq(state.finish_minigame("memory", 1), 1, "pays again after its rest")
 
@@ -238,6 +238,6 @@ func test_arcade_pays_shards() -> void:
 	arcade.open(state, func() -> void: changes.append(true))
 	arcade._play(Arcade.GAMES[0])
 	arcade._on_finished(2, Arcade.GAMES[0])
-	assert_eq(state.star_shards, shards + 2, "arcade pays the shards")
+	assert_eq(state.star_shards, shards + 1, "arcade pays the shards")
 	assert_eq(changes.size(), 1, "main screen is told to refresh")
 	arcade.free()

@@ -16,6 +16,7 @@ config/features=PackedStringArray("4.4", "GL Compatibility")
 config/use_custom_user_dir=true
 config/custom_user_dir_name="Godot/app_userdata/Rekindle"
 run/main_scene="res://scenes/title.tscn"
+config/icon="res://art/sprites/icon.png"
 
 [display]
 

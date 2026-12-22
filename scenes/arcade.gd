@@ -1,7 +1,7 @@
 extends ColorRect
 ## Arcade overlay: ten small mini games that pay Star Shards while the idle game runs behind.
-## Each game pays one shard per star (up to 3), then rests for a while
-## (minigame_cooldown in data/config.json). A resting game can still be played for fun.
+## Each game pays shards for its stars, then rests for a while
+## (minigame_shards and minigame_cooldown in data/config.json). A resting game can still be played for fun.
 
 const GAME_DIR := "res://scenes/minigames/"
 const ICON_DIR := "res://art/sprites/"
@@ -78,7 +78,7 @@ func _note(text: String) -> Label:
 func _show_menu() -> void:
 	_clear()
 	_header("Arcade", "Close", _close)
-	_note("Play while your stardust grows. Each game pays 1 Star Shard per star, up to 3, then rests for 10 minutes. You can still play a resting game for fun.")
+	_note("Play while your stardust grows. A game pays up to %d Star Shards, then rests for %d minutes. You can still play a resting game for fun." % [int(state.minigame_shards[3]), int(state.minigame_cooldown / 60.0)])
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 10)
@@ -121,7 +121,7 @@ func _refresh_status() -> void:
 	for id in _status_labels:
 		var label: Label = _status_labels[id]
 		var wait: float = state.game_cooldown(id)
-		label.text = "Ready: 3 shards" if wait <= 0.0 else "Rests %d:%02d" % [int(wait) / 60, int(wait) % 60]
+		label.text = "Ready: %d shards" % int(state.minigame_shards[3]) if wait <= 0.0 else "Rests %d:%02d" % [int(wait) / 60, int(wait) % 60]
 		label.add_theme_color_override("font_color", Color(1, 0.84, 0.55) if wait <= 0.0 else Color(0.6, 0.6, 0.7))
 
 
@@ -161,7 +161,7 @@ func _on_finished(stars: int, game: Dictionary) -> void:
 		star.modulate = Color(1, 0.9, 0.5) if i < stars else Color(0.2, 0.18, 0.3)
 		row.add_child(star)
 	_body.add_child(row)
-	var text := "+%d Star Shards!" % paid
+	var text := "+%d Star Shard%s!" % [paid, "" if paid == 1 else "s"]
 	if stars == 0:
 		text = "No stars this time. Try again!"
 	elif paid == 0 and resting:

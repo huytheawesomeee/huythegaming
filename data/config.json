@@ -20,7 +20,9 @@
 		"request": 2
 	},
 	"golden_comet_chance": 0.01,
-	"minigame_cooldown": 600,
+	"minigame_cooldown": 1800,
+	"minigame_shards": [0, 1, 1, 2],
+	"relight_goal": 1e13,
 	"first_event": 120,
 	"event_interval": [180, 300],
 	"comet_interval": [

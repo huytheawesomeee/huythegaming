@@ -1,0 +1,8 @@
+[
+	{"id": "meteor_reef", "name": "Meteor Reef", "description": "Falling stars come three times as often. Generators make 15% less.", "comets": 3, "production": 0.85, "hue_shift": -0.18, "tint": [0.85, 1.1, 1.0]},
+	{"id": "bargain_nebula", "name": "Bargain Nebula", "description": "Generators cost 30% less. Upgrades cost 50% more.", "generator_cost": 0.7, "upgrade_cost": 1.5, "hue_shift": 0.14, "tint": [1.15, 0.9, 1.0]},
+	{"id": "little_giants", "name": "Little Giants", "description": "The first five kinds of generator make 4 times as much. The rest make 15% less.", "small_kinds": 5, "small_production": 4, "big_production": 0.85, "hue_shift": -0.35, "tint": [1.0, 1.1, 0.8]},
+	{"id": "storm_cradle", "name": "Storm Cradle", "description": "Cosmic events come twice as often. Upgrades cost 25% more.", "events": 2, "upgrade_cost": 1.25, "hue_shift": 0.05, "tint": [1.1, 0.85, 1.25]},
+	{"id": "friendly_cluster", "name": "Friendly Cluster", "description": "Friend powers recharge twice as fast. Generators make 10% less.", "power_speed": 2, "production": 0.9, "hue_shift": 0.36, "tint": [1.2, 1.05, 0.8]},
+	{"id": "quiet_deep", "name": "Quiet Deep", "description": "Generators make 40% more. No falling stars and no cosmic events, just calm.", "production": 1.4, "comets": 0, "events": 0, "hue_shift": -0.08, "tint": [0.7, 0.85, 1.2]}
+]
