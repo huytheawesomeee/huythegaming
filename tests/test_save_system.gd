@@ -263,3 +263,9 @@ func test_leftover_temp_file_is_loaded() -> void:
 	var loaded := SaveSystem.load_game(path, _content())
 	assert_eq(loaded.get("state", null) != null and loaded["state"].star_shards == 42, true, "temp file used when the save is missing")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".tmp"))
+
+
+func test_save_folder_survives_renames() -> void:
+	# The folder the released builds used by default. Changing it would hide every player's saves.
+	assert_true(ProjectSettings.get_setting("application/config/use_custom_user_dir"), "folder does not follow the game's name")
+	assert_true(OS.get_user_data_dir().ends_with("/Godot/app_userdata/Rekindle"), "folder is unchanged: %s" % OS.get_user_data_dir())

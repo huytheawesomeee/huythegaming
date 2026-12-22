@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Balance simulator for Rekindle.
+"""Balance simulator for Pip's Pocket Cosmos.
 
 Plays the game with a simple strategy and reports how long each run takes.
 The formulas mirror core/game_state.gd, so numbers match the real game

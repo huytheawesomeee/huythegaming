@@ -46,7 +46,7 @@ func _ready() -> void:
 	add_child(column)
 
 	var title := Label.new()
-	title.text = "Rekindle"
+	title.text = ProjectSettings.get_setting("application/config/name")
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	title.theme_type_variation = &"HeadingLabel"
 	title.add_theme_font_size_override("font_size", 52)
