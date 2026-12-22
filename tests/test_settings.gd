@@ -58,13 +58,21 @@ func test_desk_mode_round_trip() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
-func test_buy_everything_never_buys_the_finale() -> void:
+func test_desk_buy_button_does_what_it_says() -> void:
 	var state: RefCounted = load("res://core/game_state.gd").new(load("res://core/content.gd").load_all())
-	assert_true(state.buy_everything(), "buys the first miner")
-	assert_true(not state.buy_everything(), "nothing left to afford")
-	state.currency = BigNumber.new(1.0, 40)
-	state.buy_everything()
-	state.currency = BigNumber.new(1.0, 60)
-	state.buy_everything()
+	var said: Dictionary = state.next_purchase()
+	assert_eq([said["can_buy"], said["label"]], [true, "1 Asteroid Miner"], "names the first miner")
+	assert_eq(state.buy_next()["label"], said["label"], "and buys it")
+	assert_eq(state.owned_count("asteroid_miner"), 1, "one miner owned")
+	assert_eq([state.next_purchase()["can_buy"], state.buy_next()], [false, {}], "nothing left to afford")
+	for power in [40, 60, 60]:
+		state.currency = BigNumber.new(1.0, power)
+		for i in 30:
+			var before: RefCounted = state.currency
+			said = state.next_purchase()
+			if state.buy_next().is_empty():
+				break
+			assert_near(state.currency.to_float(), before.sub(said["cost"]).to_float(), before.to_float() * 0.000001, "costs what it said")
 	assert_true(not state.finished, "The Big Bang stays a deliberate click")
 	assert_true(state.currency.cmp(BigNumber.new(0.0)) >= 0, "never overspends")
+

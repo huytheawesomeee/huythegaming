@@ -14,6 +14,7 @@ const STRIP_FPS := 30
 var active := false
 var stardust: Label
 var status: Label
+var buy: Button
 var _hidden: Array = []
 var _margins: Dictionary = {}
 var _cosmos_height := 0.0
@@ -22,7 +23,7 @@ var _window_before: Dictionary = {}
 
 func _init() -> void:
 	visible = false
-	custom_minimum_size = Vector2(230, 0)
+	custom_minimum_size = Vector2(330, 0)
 	tooltip_text = "Drag to move"
 	mouse_default_cursor_shape = Control.CURSOR_MOVE
 	var box := VBoxContainer.new()
@@ -40,14 +41,26 @@ func _init() -> void:
 	box.add_child(status)
 	var row := HBoxContainer.new()
 	box.add_child(row)
-	for entry in [["Buy", "Buys every upgrade you can afford, then the best generators", buy_pressed], ["Expand", "Back to the full game", expand_pressed]]:
+	for entry in [["", "Upgrades first, then the best generator you can afford", buy_pressed], ["Expand", "Back to the full game", expand_pressed]]:
 		var button := Button.new()
 		button.text = entry[0]
 		button.tooltip_text = entry[1]
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size = Vector2(0, 54)
+		button.add_theme_font_size_override("font_size", 15)
 		var target: Signal = entry[2]
 		button.pressed.connect(func() -> void: target.emit())
 		row.add_child(button)
+	buy = row.get_child(0)
+	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	buy.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	buy.expand_icon = true
+
+
+## Says exactly what a press buys, or what to save up for.
+func show_purchase(purchase: Dictionary, icon: Texture2D) -> void:
+	buy.disabled = not purchase["can_buy"]
+	buy.text = "%s %s\n%s stardust" % ["Buy" if purchase["can_buy"] else "Next:", purchase["label"], purchase["cost"].to_display_string()]
+	buy.icon = icon
 
 
 func _gui_input(event: InputEvent) -> void:

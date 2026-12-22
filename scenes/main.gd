@@ -697,7 +697,7 @@ func _build_desk_mode() -> void:
 	columns.move_child(_desk, 0)
 	_desk.expand_pressed.connect(_leave_desk_mode)
 	_desk.buy_pressed.connect(func() -> void:
-		if state.buy_everything():
+		if not state.buy_next().is_empty():
 			_play("buy")
 			_cosmos.pulse(1.0)
 		_refresh())
@@ -1562,6 +1562,9 @@ func _refresh() -> void:
 	if state.active_challenge != "":
 		_rate_label.text += "   Challenge: %s" % state.challenge_def(state.active_challenge)["name"]
 	_desk.stardust.text = _currency_label.text
+	if _desk.active:
+		var purchase: Dictionary = state.next_purchase()
+		_desk.show_purchase(purchase, _load_icon(GENERATOR_ICON_DIR + purchase["generator"] + ".png" if purchase.has("generator") else UPGRADE_BADGE_DIR + "tier.png"))
 	_desk.status.text = "Ready to collapse! Expand" if state.can_prestige() else _rate_label.text
 	if state.universe != "":
 		_rate_label.text += "   %s" % state.universe_def()["name"]

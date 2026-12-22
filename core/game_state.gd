@@ -258,15 +258,43 @@ func buy(generator_id: String) -> bool:
 	return buy_many(generator_id, 1)
 
 
-## Desk Mode's Buy button: every affordable upgrade, then as many generators as
-## possible, best first. Returns true if anything was bought.
-func buy_everything() -> bool:
-	var bought := buy_all_affordable_upgrades() > 0
+## What Desk Mode's Buy button does next: every affordable upgrade, else as many
+## as possible of the best affordable generator. Never the finale.
+## With nothing affordable, "can_buy" is false and it names the cheapest generator.
+func next_purchase() -> Dictionary:
+	var ids: Array = []
+	var total := BigNumber.new(0.0)
+	for id in buyable_upgrades():
+		var with_this: RefCounted = total.add(upgrade_cost(id))
+		if is_finale(id) or has_rule("no_upgrades") or currency.cmp(with_this) < 0:
+			continue
+		ids.append(id)
+		total = with_this
+	if not ids.is_empty():
+		var label: String = upgrade_def(ids[0])["name"] if ids.size() == 1 else "%d upgrades" % ids.size()
+		return {"can_buy": true, "upgrades": ids, "label": label, "cost": total}
+	var cheapest: Dictionary = generators[0]
 	for i in range(generators.size() - 1, -1, -1):
-		var id: String = generators[i]["id"]
-		if buy_many(id, max_affordable(id)):
-			bought = true
-	return bought
+		var def: Dictionary = generators[i]
+		var amount := max_affordable(def["id"])
+		if amount > 0 and can_buy_many(def["id"], amount):
+			return {"can_buy": true, "generator": def["id"], "amount": amount,
+				"label": "%d %s" % [amount, def["name"]], "cost": bulk_cost(def["id"], amount)}
+		if cost_of(def["id"]).cmp(cost_of(cheapest["id"])) < 0:
+			cheapest = def
+	return {"can_buy": false, "generator": cheapest["id"], "label": cheapest["name"], "cost": cost_of(cheapest["id"])}
+
+
+## Buys exactly what next_purchase() describes. Returns it, or {} if nothing was affordable.
+func buy_next() -> Dictionary:
+	var purchase := next_purchase()
+	if not purchase["can_buy"]:
+		return {}
+	for id in purchase.get("upgrades", []):
+		buy_upgrade(id)
+	if purchase.has("generator"):
+		buy_many(purchase["generator"], purchase["amount"])
+	return purchase
 
 
 # --- Upgrades ---------------------------------------------------------------
