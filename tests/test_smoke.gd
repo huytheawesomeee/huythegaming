@@ -95,3 +95,21 @@ func test_every_event_starts_and_its_visitors_can_be_clicked() -> void:
 	main._story_queue.clear()
 	main.free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+func test_a_completed_path_brings_its_event_next() -> void:
+	var path := "user://test_smoke_path.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.save_path = path
+	(Engine.get_main_loop() as SceneTree).root.add_child(main)
+	main._event_timer = 0.0
+	main._update_events(0.1)
+	assert_true(not main.state.stats.has("seen_whale"), "a random event, not the whale")
+	main.state.owned["comet_harvester"] = 10
+	main._refresh()
+	main._update_events(main.PATH_EVENT_DELAY)
+	assert_true(main.state.stats.has("seen_whale"), "the whale comes soon after")
+	main._story_queue.clear()
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))

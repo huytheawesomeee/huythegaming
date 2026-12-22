@@ -88,7 +88,11 @@ func _add_page(def: Dictionary, is_found: bool) -> void:
 		_label(box, def["title"], 20, Color(1, 0.88, 0.65), true)
 		_label(box, def["text"], 17, Color(0.93, 0.91, 0.98), false)
 	else:
-		_label(box, "? ? ?   " + def["hint"], 16, Color(0.6, 0.57, 0.72), false)
+		var text: String = "? ? ?   " + def["hint"]
+		if def.has("when"):
+			var goal := int(def["when"]["amount"])
+			text += "   (%d of %d)" % [mini(goal, int(_state.achievement_progress(def["when"]))), goal]
+		_label(box, text, 16, Color(0.6, 0.57, 0.72), false)
 
 
 func _label(parent: Control, text: String, font_size: int, font_color: Color, heading: bool) -> Label:

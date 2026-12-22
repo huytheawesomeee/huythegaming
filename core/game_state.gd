@@ -428,6 +428,8 @@ func achievement_progress(def: Dictionary) -> float:
 			return dark_matter
 		"companion":
 			return 1.0 if companion_level(def["companion"]) > 0 else 0.0
+		"games":
+			return float(stats.get("games", 0))
 		"companions_met":
 			return float(companions.size())
 		"outfits":
@@ -810,6 +812,29 @@ func toggle_outfit(outfit_id: String) -> void:
 ## Remembers that a cosmic event happened, for the notebook.
 func mark_seen(event_name: String) -> void:
 	stats["seen_" + event_name] = int(stats.get("seen_" + event_name, 0)) + 1
+
+
+## The notebook page of a cosmic event.
+func event_note(event_name: String) -> Dictionary:
+	for def in note_defs:
+		if def["type"] == "seen" and def["seen"] == event_name:
+			return def
+	return {}
+
+
+## An event with a "when" stays away until the player does what its hint says.
+## Once met, it joins the random ones.
+func is_event_open(event_name: String) -> bool:
+	return stats.has("seen_" + event_name) or not event_note(event_name).has("when")
+
+
+## The next event whose path has just been completed, or "".
+func next_path_event() -> String:
+	for def in note_defs:
+		if def["type"] == "seen" and not is_event_open(def["seen"]) \
+				and achievement_progress(def["when"]) >= float(def["when"]["amount"]):
+			return def["seen"]
+	return ""
 
 
 ## The trader's present: sometimes an outfit you lack, else shards.

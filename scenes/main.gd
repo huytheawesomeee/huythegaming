@@ -21,10 +21,13 @@ const ShareCard = preload("res://scenes/share_card.gd")
 const Wardrobe = preload("res://scenes/wardrobe.gd")
 const Notebook = preload("res://scenes/notebook.gd")
 
-## Cosmic events. All of them come once, in random order, before any repeats.
+## Cosmic events. The open ones all come once, in random order, before any repeats.
+## Others wait for what their notebook hint asks ("when" in data/notes.json).
 const EVENTS := ["meteor_shower", "supernova", "rogue_planet", "party", "whale", "trader", "wormhole", "sneeze", "sale", "ducks"]
 const EVENT_ART_DIR := "res://art/sprites/events/"
 const DUCKS := 7
+## An event comes this soon after the player completes its path.
+const PATH_EVENT_DELAY := 12.0
 ## A pat this soon after a sneeze counts as "bless you".
 const BLESS_SECONDS := 8.0
 
@@ -65,7 +68,7 @@ Collapse: when a run has earned enough stardust, the Collapse button lights up. 
 
 Perks (Perks tab) cost Dark Matter but never lower its bonus.
 
-Pip's notebook (Story tab): friends, events, universes and secrets each leave a page. Find them all to learn who put out the stars.
+Pip's notebook (Story tab): friends, events, universes and secrets each leave a page. Find them all to learn who put out the stars. A page you are missing gives a hint: some events come by themselves, others wait until you do something.
 
 Goal: own 5 Quasar Wells, then buy The Big Bang to see the ending. You can keep playing after.
 
@@ -141,6 +144,8 @@ var _party_queue: Array = []
 ## Holds the Dress up and Share buttons.
 var _corner: HBoxContainer
 var _event_queue: Array = []
+## Event whose path was just completed, coming next.
+var _path_event := ""
 ## Seconds left to say bless you after a sneeze.
 var _bless_timer := 0.0
 ## The last letters typed, for the secret word.
@@ -776,6 +781,11 @@ func _announce_notes() -> void:
 		if found.size() == state.note_defs.size() and not _desk.active:
 			_open_notebook()
 	_notes_known = found.size()
+	if _path_event == "":
+		_path_event = state.next_path_event()
+		if _path_event != "":
+			_event_timer = minf(_event_timer, PATH_EVENT_DELAY)
+			_float_at(_cosmos, "Something is coming...", Color(0.8, 0.75, 1.0))
 
 
 ## Generator id -> icon, for each kind owned.
@@ -1178,12 +1188,16 @@ func _update_events(delta: float) -> void:
 	_event_timer -= delta * state.universe_value("events")
 	if _event_timer > 0.0:
 		return
+	var next := _path_event
+	if next == "":
+		if _event_queue.is_empty():
+			_event_queue = EVENTS.filter(state.is_event_open)
+			_event_queue.shuffle()
+		next = _event_queue.pop_back()
+	_path_event = ""
 	var interval: Array = _content["config"].get("event_interval", [180, 300])
 	_event_timer = _rng.randf_range(float(interval[0]), float(interval[1]))
-	if _event_queue.is_empty():
-		_event_queue = EVENTS.duplicate()
-		_event_queue.shuffle()
-	_start_event(_event_queue.pop_back())
+	_start_event(next)
 
 
 func _start_event(event_name: String) -> void:

@@ -85,3 +85,30 @@ func test_last_page_needs_every_other_page() -> void:
 	assert_true(not state.found_notes().has("the_truth"), "one page missing")
 	state.unlock_secret("whale_song")
 	assert_eq(state.found_notes().size(), state.note_defs.size(), "all found, so the last page too")
+
+
+func test_events_wait_for_their_path() -> void:
+	var state: RefCounted = GameState.new(Content.load_all())
+	var events: Array = load("res://scenes/main.gd").EVENTS
+	assert_true(events.any(state.is_event_open), "some events come by themselves")
+	assert_true(not state.is_event_open("whale"), "the whale waits")
+	assert_eq(state.next_path_event(), "", "no path done yet")
+	state.owned["comet_harvester"] = 10
+	assert_eq(state.next_path_event(), "whale", "its path is done")
+	state.mark_seen("whale")
+	assert_true(state.is_event_open("whale"), "then it is a random event")
+	assert_eq(state.next_path_event(), "", "and comes by path only once")
+	# Every path can be walked.
+	state.stats["games"] = 5
+	state.prestige_count = 1
+	state.outfits_owned = ["red_nose"]
+	for def in state.companion_defs:
+		state.companions[def["id"]] = 1
+	for i in events.size():
+		var next: String = state.next_path_event()
+		if next != "":
+			state.mark_seen(next)
+	state.mark_seen("trader")
+	assert_eq(state.next_path_event(), "sale", "the trader's second visit brings the sale")
+	state.mark_seen("sale")
+	assert_true(events.all(state.is_event_open), "all events met")
