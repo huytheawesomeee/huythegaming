@@ -45,6 +45,8 @@ const GENERATOR_ICON_DIR := "res://art/sprites/generators/"
 const FALLBACK_ICON := "res://art/sprites/generators/asteroid_miner.png"
 const UPGRADE_BADGE_DIR := "res://art/sprites/upgrades/"
 const UI_ICON_DIR := "res://art/sprites/ui/"
+## Shown in place of anything not found yet, so its shape gives nothing away.
+const UNKNOWN_ICON := "res://art/sprites/ui/unknown.png"
 const STAR_ICON := "res://art/sprites/star.png"
 const STORY_DIR := "res://art/story/"
 const COMPANION_DIR := "res://art/sprites/companions/"
@@ -463,7 +465,6 @@ func _build_achievement_tiles() -> void:
 	$Margin/Root/Columns/Side/Tabs/Achievements.add_child(column)
 	for def in _content["achievements"]:
 		var tile := TextureRect.new()
-		tile.texture = _achievement_icon(def)
 		tile.custom_minimum_size = Vector2(56, 56)
 		tile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tile.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -492,7 +493,7 @@ func _achievement_icon(def: Dictionary) -> Texture2D:
 		"companion":
 			return _load_icon(COMPANION_DIR + def["companion"] + ".png")
 		"companions_met":
-			return _load_icon(COMPANION_DIR + "bolt.png")
+			return _load_icon(CAPSULE_ICON)
 		"notes", "note":
 			return _load_icon(UI_ICON_DIR + "story.png")
 		"outfits":
@@ -500,7 +501,7 @@ func _achievement_icon(def: Dictionary) -> Texture2D:
 	return _load_icon(STAR_ICON)
 
 
-## The story as a gallery of paintings; locked chapters stay dark so players see more is coming.
+## The story as a gallery of paintings; locked chapters are question marks so players see more is coming.
 func _build_story_tiles() -> void:
 	var scroll := _story_grid.get_parent()
 	scroll.remove_child(_story_grid)
@@ -519,18 +520,17 @@ func _build_story_tiles() -> void:
 		var chapter: Dictionary = _content["story"][index]
 		var tile := Button.new()
 		tile.custom_minimum_size = Vector2(200, 140)
-		tile.icon = _load_icon(STORY_DIR + chapter["id"] + ".jpg")
 		tile.expand_icon = true
 		tile.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		tile.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tile.add_theme_color_override("icon_disabled_color", Color(0.12, 0.1, 0.18))
+		tile.add_theme_color_override("icon_disabled_color", Color.WHITE)
 		tile.pressed.connect(func() -> void: _show_story(chapter))
 		_story_grid.add_child(tile)
 		_story_tiles.append(tile)
 
 
-## The Friends tab: one button per capsule type, then every companion (dark until found).
+## The Friends tab: one button per capsule type, then every companion (a question mark until found).
 func _build_friend_tiles() -> void:
 	var capsules := GridContainer.new()
 	capsules.columns = 2
@@ -560,7 +560,6 @@ func _build_friend_tiles() -> void:
 		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tile.mouse_filter = Control.MOUSE_FILTER_STOP
 		var portrait := TextureRect.new()
-		portrait.texture = _load_icon(COMPANION_DIR + def["id"] + ".png")
 		portrait.custom_minimum_size = Vector2(96, 96)
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -1637,8 +1636,8 @@ func _refresh_friends() -> void:
 		if best.get("id", "") != parts["variant"]:
 			parts["variant"] = best.get("id", "")
 			parts["portrait"].material = CapsuleOpening.variant_material(best)
-		parts["portrait"].modulate = Color.WHITE if level > 0 else Color(0.08, 0.07, 0.12)
-		parts["label"].text = "%s  Lv %d" % [def["name"], level] if level > 0 else "?"
+		parts["portrait"].texture = _load_icon(COMPANION_DIR + id + ".png" if level > 0 else UNKNOWN_ICON)
+		parts["label"].text = "%s  Lv %d" % [def["name"], level] if level > 0 else ""
 		if level == 0:
 			parts["tile"].tooltip_text = "Not found yet (%s)" % def["rarity"]
 			continue
@@ -1669,10 +1668,11 @@ func _refresh_achievements() -> void:
 		var unlocked: bool = state.is_achievement_unlocked(def["id"])
 		if unlocked:
 			earned += 1
-		tile.modulate = Color.WHITE if unlocked else Color(0.22, 0.2, 0.3)
+		var hidden: bool = not unlocked and def.get("secret", false)
+		tile.texture = _load_icon(UNKNOWN_ICON) if hidden else _achievement_icon(def)
+		tile.modulate = Color.WHITE if unlocked or hidden else Color(0.22, 0.2, 0.3)
 		tile.tooltip_text = "%s\n%s" % [def["name"], def["description"]]
-		if not unlocked and def.get("secret", false):
-			tile.modulate = Color(0.08, 0.07, 0.12)
+		if hidden:
 			tile.tooltip_text = "???\nA secret. Keep exploring."
 		elif not unlocked:
 			tile.tooltip_text += "\n%s / %s" % [
@@ -1692,7 +1692,8 @@ func _refresh_story() -> void:
 		var tile: Button = _story_tiles[index]
 		var open := _story_unlocked(chapter)
 		tile.disabled = not open
-		tile.text = chapter["title"] if open else "? ? ?"
+		tile.text = chapter["title"] if open else ""
+		tile.icon = _load_icon(STORY_DIR + chapter["id"] + ".jpg" if open else UNKNOWN_ICON)
 		tile.tooltip_text = "" if open else "Unlocks: " + GameState.find_def(_content["achievements"], chapter["achievement"]).get("description", "")
 
 

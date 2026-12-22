@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Generates the procedural watercolor sprites in art/sprites/: the star and the
-upgrade badges (upgrades/). The planet, background and generator icons are
+"""Generates the procedural watercolor sprites in art/sprites/: the star, the
+upgrade badges (upgrades/) and the question mark for things not found yet (ui/unknown.png). The planet, background and generator icons are
 AI-painted instead: see scripts/import_ai_art.py.
 
 The sprites are procedural: each shape is drawn as a mask, wobbled with noise
@@ -17,7 +17,7 @@ import math
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "art" / "sprites"
@@ -204,10 +204,21 @@ def upgrade_badges():
     }
 
 
+def unknown():
+    """A big "?" in the game's heading font."""
+    def letter(draw, scale):
+        font = ImageFont.truetype(str(ROOT / "art/fonts/Fraunces.ttf"), int(ICON_SIZE * 0.72 * scale))
+        font.set_variation_by_axes([{"Weight": 800}.get(a["name"].decode() if isinstance(a["name"], bytes) else a["name"], a["default"]) for a in font.get_variation_axes()])
+        middle = ICON_SIZE * scale / 2
+        draw.text((middle, middle), "?", fill=255, font=font, anchor="mm")
+    return paint(205, "#4a3f73", [(draw_mask(ICON_SIZE, letter), "#f3c983", 1.0)])
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     outputs = {
         "star.png": make_star(),
+        "ui/unknown.png": unknown(),
     }
     for kind, image in upgrade_badges().items():
         outputs[f"upgrades/{kind}.png"] = image
