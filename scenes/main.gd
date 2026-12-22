@@ -1340,9 +1340,7 @@ func _start_party() -> void:
 		_party_queue.shuffle()
 	_party = _party_queue.pop_back()
 	_party_time = 0.0
-	var path := "res://audio/songs/%s.mp3" % _party["id"]
-	# shortcut: songs without a recording use the chapter tune; drop once each has an MP3.
-	_party_player.stream = load(path if ResourceLoader.exists(path) else "res://audio/music/chapter.mp3")
+	_party_player.stream = load("res://audio/songs/%s.mp3" % _party["id"])
 	_party_player.play()
 	_music.stream_paused = true
 	_cosmos.start_dance(float(_party["bpm"]))

@@ -183,6 +183,8 @@ func test_songs_are_valid() -> void:
 			assert_true(float(line[0]) > last and str(line[1]) != "", "%s lines are in order" % song["id"])
 			last = float(line[0])
 		assert_true(last < float(song["seconds"]) and float(song["bpm"]) > 0.0, "%s ends after its last line" % song["id"])
+		var recording: AudioStream = load("res://audio/songs/%s.mp3" % song["id"])
+		assert_true(recording != null and absf(recording.get_length() - float(song["seconds"])) < 0.5, "%s has a recording of that length" % song["id"])
 
 
 func test_outfits_have_pictures_and_match_their_awards() -> void:
