@@ -1,5 +1,7 @@
 [
-	{"id": "steve", "title": "Steve the Rock", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "steve", "title": "Steve the Rock", "bpm": 112, "seconds": 32.5,
+	"style": "Funny country ballad turning into a hoedown, banjo, fiddle, kick drum, heartfelt cartoon robot male vocal",
+	"lines": [
 		[0.0, "I drilled a rock, I drilled it twice"],
 		[4.07, "I named it Steve, he's very nice"],
 		[8.14, "We talked all night, we watched the sky"],
@@ -9,7 +11,9 @@
 		[24.41, "Oh no, oh no, I drilled through Steve!"],
 		[28.47, "(Goodbye, Steve!) He had to leave"]
 	]},
-	{"id": "probes", "title": "Too Many Probes", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "probes", "title": "Too Many Probes", "bpm": 118, "seconds": 32.5,
+	"style": "Funny disco funk, slap bass, claps, strings, over-excited cartoon robot vocal with group backing shouts",
+	"lines": [
 		[0.0, "I bought a probe, I bought ten more"],
 		[4.07, "I don't know what I bought them for"],
 		[8.14, "They beep at breakfast, beep at tea"],
@@ -19,7 +23,9 @@
 		[24.41, "So buy one more, or buy times ten"],
 		[28.47, "I'll never see my floor again"]
 	]},
-	{"id": "oopsie", "title": "Black Hole Oopsie", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "oopsie", "title": "Black Hole Oopsie", "bpm": 112, "seconds": 32.5,
+	"style": "Funny sea shanty, accordion, stomps, rowdy crew backing vocals, cheeky cartoon robot lead",
+	"lines": [
 		[0.0, "I found a button, big and red"],
 		[4.07, "\"Do not press this\", someone said"],
 		[8.14, "I pressed it once, whoops-a-daisy!"],
@@ -29,7 +35,9 @@
 		[24.41, "It's all gone now, but don't you fret"],
 		[28.47, "(Is it fixed?) Not yet, not yet!"]
 	]},
-	{"id": "dust", "title": "Dust in My Bits", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "dust", "title": "Dust in My Bits", "bpm": 104, "seconds": 32.5,
+	"style": "Funny doo-wop, finger snaps, walking bass, barbershop backing vocals, sniffly cartoon robot lead",
+	"lines": [
 		[0.0, "There's stardust in my elbow joint"],
 		[4.07, "I've swept it twice, there is no point"],
 		[8.14, "There's dust in places robots hide"],
@@ -39,7 +47,9 @@
 		[24.41, "They say that we are made of stars"],
 		[28.47, "I'm mostly made of old used cars"]
 	]},
-	{"id": "nap", "title": "Professional Napper", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "nap", "title": "Professional Napper", "bpm": 84, "seconds": 32.5,
+	"style": "Funny lazy reggae, offbeat guitar, warm organ, very sleepy cartoon robot vocal with yawns",
+	"lines": [
 		[0.0, "I told the boss I'm working late"],
 		[4.07, "I'm lying down, it's going great"],
 		[8.14, "The miners mine, the probes all probe"],
@@ -49,7 +59,9 @@
 		[24.41, "So if you need me, please do not"],
 		[28.47, "(Zzz, zzz) I've found a comfy spot"]
 	]},
-	{"id": "capsule", "title": "One More Capsule", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "capsule", "title": "One More Capsule", "bpm": 112, "seconds": 32.5,
+	"style": "Funny dramatic Broadway show tune, piano, brass hits, desperate cartoon robot vocal, big finish",
+	"lines": [
 		[0.0, "One more capsule, then I'm done"],
 		[4.07, "I said that back at twenty-one"],
 		[8.14, "The lights! The shake! The golden glow!"],
@@ -59,7 +71,9 @@
 		[24.41, "I'll stop right now, I will, I swear"],
 		[28.47, "(One more capsule?) ...Over there"]
 	]},
-	{"id": "boss", "title": "The Boss Is Coming", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "boss", "title": "The Boss Is Coming", "bpm": 130, "seconds": 32.5,
+	"style": "Funny spy-movie surf rock, twangy guitar, bongos, whispering cartoon robot vocal that gets louder",
+	"lines": [
 		[0.0, "The boss is coming, look alive!"],
 		[4.07, "Shrink the window, minimise!"],
 		[8.14, "It's just a chart, it's just a graph"],
@@ -69,7 +83,9 @@
 		[24.41, "He nodded slowly, walked away"],
 		[28.47, "(Then he bought it the same day)"]
 	]},
-	{"id": "moon", "title": "Moon, Call Me Back", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "moon", "title": "Moon, Call Me Back", "bpm": 88, "seconds": 32.5,
+	"style": "Funny 80s synth power ballad, gated drums, sax solo, heartbroken cartoon robot vocal",
+	"lines": [
 		[0.0, "Hey there, Moon, it's me again"],
 		[4.07, "I've left you messages, now ten"],
 		[8.14, "You said you'd only need some space"],
@@ -79,7 +95,9 @@
 		[24.41, "But when you're full, you look so good"],
 		[28.47, "(She's a rock, Pip) Knock on wood"]
 	]},
-	{"id": "math", "title": "I Can't Count That High", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "math", "title": "I Can't Count That High", "bpm": 132, "seconds": 32.5,
+	"style": "Funny fast patter song, music-hall piano, tuba, breathless cartoon robot vocal",
+	"lines": [
 		[0.0, "A thousand, million, billion, trill"],
 		[4.07, "I've run out of names, it's going still"],
 		[8.14, "Quadrillion, quin-something, sept-a-what?"],
@@ -89,7 +107,9 @@
 		[24.41, "The landlord said, \"What's this, a rash?\""],
 		[28.47, "(It's stardust, sir!) \"I just take cash\""]
 	]},
-	{"id": "comet", "title": "Comet, Come Back", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "comet", "title": "Comet, Come Back", "bpm": 150, "seconds": 32.5,
+	"style": "Funny speed-metal gallop, shredding guitars, screaming then very polite cartoon robot vocal",
+	"lines": [
 		[0.0, "A COMET! CLICK IT! CLICK IT FAST!"],
 		[4.07, "Excuse me, sir, you zoomed right past"],
 		[8.14, "I'VE GOT A NET! I'VE GOT A PLAN!"],
@@ -99,7 +119,9 @@
 		[24.41, "ANOTHER ONE! FROM OUTER SPACE!"],
 		[28.47, "(Bonk!) It got me in the face"]
 	]},
-	{"id": "toaster", "title": "In Love With a Toaster", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "toaster", "title": "In Love With a Toaster", "bpm": 80, "seconds": 32.5,
+	"style": "Funny smooth 90s R&B slow jam, finger snaps, silky bass, crooning cartoon robot vocal",
+	"lines": [
 		[0.0, "Girl, you're shiny, girl, you're chrome"],
 		[4.07, "You make this rocket feel like home"],
 		[8.14, "Your little lever, your warm glow"],
@@ -109,7 +131,9 @@
 		[24.41, "They say you're just an appliance, dear"],
 		[28.47, "(Ding!) That's all I need to hear"]
 	]},
-	{"id": "again", "title": "Oops, We're Starting Over", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "again", "title": "Oops, We're Starting Over", "bpm": 124, "seconds": 32.5,
+	"style": "Funny cheerful 60s sunshine pop, tambourine, hand claps, far-too-happy cartoon robot vocal",
+	"lines": [
 		[0.0, "We built a universe, it took all day"],
 		[4.07, "Then someone threw it all away"],
 		[8.14, "(Who was it?) It was me, of course"],
@@ -119,7 +143,9 @@
 		[24.41, "The sun, the stars, the seven seas"],
 		[28.47, "(Did you back up?) ...Did I what, please?"]
 	]},
-	{"id": "penguin", "title": "There's a Penguin in the Airlock", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "penguin", "title": "There's a Penguin in the Airlock", "bpm": 126, "seconds": 32.5,
+	"style": "Funny klezmer polka, clarinet, accordion, speeding up, panicking cartoon robot vocal",
+	"lines": [
 		[0.0, "There's a penguin in the airlock"],
 		[4.07, "He is wearing just one sock"],
 		[8.14, "No one knows how he got in there"],
@@ -129,7 +155,9 @@
 		[24.41, "He made a rule, he made it law"],
 		[28.47, "(Salute!) I salute the flipper paw"]
 	]},
-	{"id": "chores", "title": "Cosmic Chores", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "chores", "title": "Cosmic Chores", "bpm": 94, "seconds": 32.5,
+	"style": "Funny old-school hip-hop, boom bap beat, record scratches, over-confident cartoon robot rapper",
+	"lines": [
 		[0.0, "Yo, my name is Pip and I'm here to say"],
 		[4.07, "I dust the dust in a dusty way"],
 		[8.14, "I mop the Milky, I iron the Way"],
@@ -139,7 +167,9 @@
 		[24.41, "My rhymes are fresh, my gears are clean"],
 		[28.47, "(They're squeaky, Pip) That's part of the scene"]
 	]},
-	{"id": "bedtime", "title": "Lullaby for a Black Hole", "bpm": 118, "seconds": 32.5, "lines": [
+	{"id": "bedtime", "title": "Lullaby for a Black Hole", "bpm": 80, "seconds": 32.5,
+	"style": "Funny gentle lullaby, music box, soft strings, sweet cartoon robot vocal, nervous whispering",
+	"lines": [
 		[0.0, "Hush, little black hole, don't you cry"],
 		[4.07, "Please stop eating all the sky"],
 		[8.14, "You had a comet, you had a star"],
