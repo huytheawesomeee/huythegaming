@@ -87,6 +87,9 @@ var _prestige_dialog: ConfirmationDialog
 var _achievement_tiles: Dictionary = {}
 var _award_detail: Label
 var _award_selected := ""
+## Chapters waiting to be shown. One plays at a time: each one decodes a video every frame.
+var _story_queue: Array = []
+var _story_open: Node
 var _story_tiles: Array = []
 var _dm_box: Control
 var _shard_label: Label
@@ -611,9 +614,21 @@ func _story_unlocked(chapter: Dictionary) -> bool:
 
 ## celebrate plays the quirky chapter tune: for chapters just unlocked, not replays.
 func _show_story(chapter: Dictionary, celebrate := false) -> void:
+	_story_queue.append([chapter, celebrate])
+	if not is_instance_valid(_story_open):
+		_next_story()
+
+
+func _next_story() -> void:
+	if _story_queue.is_empty() or not is_inside_tree():
+		return
+	var next: Array = _story_queue.pop_front()
 	var player: ColorRect = StoryPlayer.new()
 	add_child(player)
-	player.show_chapter(chapter, celebrate)
+	_story_open = player
+	# Deferred, so nothing is added while the whole screen is being freed.
+	player.tree_exited.connect(_next_story, CONNECT_DEFERRED)
+	player.show_chapter(next[0], next[1])
 
 
 func _refresh_guide() -> void:

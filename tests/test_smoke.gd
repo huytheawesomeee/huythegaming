@@ -36,3 +36,22 @@ func test_unreadable_save_is_kept_aside() -> void:
 	assert_true(not FileAccess.file_exists(path), "slot is free for the new game")
 	main.queue_free()
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path + ".broken"))
+
+
+func test_story_chapters_show_one_at_a_time() -> void:
+	var path := "user://test_smoke_story.json"
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	var main: Node = load("res://scenes/main.tscn").instantiate()
+	main.save_path = path
+	(Engine.get_main_loop() as SceneTree).root.add_child(main)
+	main._story_queue.clear()
+	if is_instance_valid(main._story_open):
+		main._story_open.free()
+	var before: int = main.get_child_count()
+	main._show_story(main._content["story"][1])
+	main._show_story(main._content["story"][2])
+	assert_eq(main.get_child_count(), before + 1, "only one chapter overlay open")
+	assert_eq(main._story_queue.size(), 1, "the other chapter waits")
+	main._story_queue.clear()
+	main.free()
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
